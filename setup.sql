@@ -1,0 +1,40 @@
+-- Einmal im Supabase SQL Editor ausführen.
+create table public.members (
+  user_id uuid primary key references auth.users on delete cascade,
+  email text, name text,
+  role text not null default 'member',
+  approved boolean not null default false
+);
+create table public.persons (
+  id text primary key,
+  data jsonb not null,
+  status text not null default 'pending' check (status in ('pending','approved')),
+  created_by uuid references auth.users on delete set null
+);
+create function public.is_member() returns boolean language sql security definer set search_path = public as
+$$ select exists(select 1 from members where user_id = auth.uid() and approved) $$;
+create function public.is_admin() returns boolean language sql security definer set search_path = public as
+$$ select exists(select 1 from members where user_id = auth.uid() and approved and role = 'admin') $$;
+create function public.new_member() returns trigger language plpgsql security definer set search_path = public as
+$$ begin
+  insert into members(user_id, email, name) values (new.id, new.email, coalesce(new.raw_user_meta_data->>'name', new.email));
+  return new;
+end $$;
+create trigger on_signup after insert on auth.users for each row execute function public.new_member();
+
+alter table public.members enable row level security;
+alter table public.persons enable row level security;
+grant select, update on public.members to authenticated;
+grant select, insert, update, delete on public.persons to authenticated;
+
+create policy m_read on public.members for select to authenticated using (user_id = auth.uid() or is_admin());
+create policy m_update on public.members for update to authenticated using (is_admin()) with check (is_admin());
+create policy p_read on public.persons for select to authenticated
+  using (is_admin() or (is_member() and (status = 'approved' or created_by = auth.uid())));
+create policy p_insert on public.persons for insert to authenticated
+  with check (is_admin() or (is_member() and status = 'pending' and created_by = auth.uid()));
+create policy p_update on public.persons for update to authenticated using (is_admin()) with check (is_admin());
+create policy p_delete on public.persons for delete to authenticated using (is_admin());
+
+-- NACH deiner eigenen Registrierung in der App (E-Mail anpassen, einzeln ausführen):
+-- update public.members set role = 'admin', approved = true where email = 'DEINE@EMAIL.AT';

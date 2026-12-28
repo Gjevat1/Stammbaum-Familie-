@@ -1,0 +1,389 @@
+const MAX_POPULATION = 2000;
+
+let state = { persons: [], pendingQueue: [] };
+let role = "Gast";
+let privacyMode = false;
+let selectedId = state.persons[0]?.id || null;
+let activeTab = "details";
+let editingId = null;
+let zoom = 1;
+let pan = { x: 24, y: 24 };
+let draggingPan = false;
+let dragStart = { x: 0, y: 0 };
+
+function displayName(p) {
+  if (privacyMode && p.living) return "Lebende Person (geschützt)";
+  return p.name;
+}
+
+function computePositions(persons) {
+  const byGen = new Map();
+  const depthOf = (id, seen = new Set()) => {
+    if (!id || seen.has(id)) return 0;
+    seen.add(id);
+    const p = persons.find(x => x.id === id);
+    if (!p) return 0;
+    const parentDepths = [p.fatherId, p.motherId].filter(Boolean).map(pid => depthOf(pid, new Set(seen)));
+    if (parentDepths.length) return Math.max(...parentDepths) + 1;
+    if (p.birthYear) {
+      const approx = Math.floor((p.birthYear - 1726) / 32);
+      return Math.max(0, Math.min(9, approx));
+    }
+    return 0;
+  };
+  persons.forEach(p => {
+    const g = depthOf(p.id);
+    if (!byGen.has(g)) byGen.set(g, []);
+    byGen.get(g).push(p);
+  });
+  const pos = new Map();
+  [...byGen.entries()].sort((a, b) => a[0] - b[0]).forEach(([g, list]) => {
+    list.forEach((p, idx) => {
+      pos.set(p.id, { x: 60 + idx * 250, y: 70 + g * 175 });
+    });
+  });
+  return pos;
+}
+
+function filteredPersons() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const range = document.getElementById("centuryFilter").value;
+  return state.persons.filter(p => {
+    const matchesQ = !q || (privacyMode && p.living ? [p.clan] : [p.name, p.houseName, p.clan, p.birthYear, p.notes])
+      .filter(Boolean).some(v => String(v).toLowerCase().includes(q));
+    let matchesRange = true;
+    if (range !== "all" && p.birthYear) {
+      const [start, end] = range.split("-").map(Number);
+      matchesRange = p.birthYear >= start && p.birthYear <= end;
+    }
+    return matchesQ && matchesRange;
+  });
+}
+
+function render() {
+  const list = filteredPersons();
+  const pos = computePositions(list);
+  const nodesLayer = document.getElementById("nodesLayer");
+  const edgesSvg = document.getElementById("edgesSvg");
+  nodesLayer.innerHTML = "";
+  edgesSvg.innerHTML = "";
+
+  list.forEach(p => {
+    const pt = pos.get(p.id);
+    if (!pt) return;
+    [p.fatherId, p.motherId].filter(Boolean).forEach(pid => {
+      const parentPt = pos.get(pid);
+      if (!parentPt) return;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const x1 = parentPt.x + 105, y1 = parentPt.y + 92;
+      const x2 = pt.x + 105, y2 = pt.y;
+      const midY = (y1 + y2) / 2;
+      line.setAttribute("d", `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`);
+      line.setAttribute("fill", "none");
+      line.setAttribute("stroke", "#8c968f");
+      line.setAttribute("stroke-width", "2");
+      edgesSvg.appendChild(line);
+    });
+
+    const card = document.createElement("div");
+    card.className = "person-card" + (p.id === selectedId ? " selected" : "");
+    card.style.left = pt.x + "px";
+    card.style.top = pt.y + "px";
+    const years = `${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}`;
+    card.innerHTML = `
+      <div class="person-name">${escapeHtml(displayName(p))}</div>
+      <div class="person-meta">${escapeHtml(years)} · ${escapeHtml(p.clan || "Ohne Stamm")}</div>
+      ${p.houseName && !(privacyMode && p.living) ? `<div class="person-house">${escapeHtml(p.houseName)}</div>` : ""}
+    `;
+    card.addEventListener("click", (e) => { e.stopPropagation(); selectedId = p.id; renderSidePanel(); render(); });
+    nodesLayer.appendChild(card);
+  });
+
+  document.getElementById("world").style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+  document.getElementById("zoomLabel").textContent = Math.round(zoom * 100) + "%";
+  document.getElementById("queueCount").textContent = state.pendingQueue.length;
+  document.getElementById("roleBadge").textContent = "Rolle: " + role;
+  document.getElementById("btnPrivacy").textContent = "Datenschutz: " + (privacyMode ? "AN" : "AUS");
+
+  const clans = new Set(state.persons.map(p => p.clan).filter(Boolean));
+  const years = state.persons.map(p => p.birthYear).filter(Boolean);
+  const span = years.length ? `${Math.min(...years)}–${Math.max(...years)}` : "—";
+  document.getElementById("statsBar").innerHTML = `
+    <span><strong>${state.persons.length}</strong> / ${MAX_POPULATION} Personen</span>
+    <span><strong>${clans.size}</strong> Stämme/Höfe</span>
+    <span>Zeitraum: <strong>${span}</strong></span>
+    <span>Offene Einreichungen: <strong>${state.pendingQueue.length}</strong></span>
+  `;
+  renderSidePanel();
+}
+
+function renderSidePanel() {
+  const box = document.getElementById("tabContent");
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === activeTab));
+
+  if (activeTab === "details") {
+    const p = state.persons.find(x => x.id === selectedId);
+    if (!p) { box.innerHTML = `<p class="muted">Keine Person ausgewählt.</p>`; return; }
+    const nameOf = id => {
+      const found = state.persons.find(x => x.id === id);
+      return found ? displayName(found) : "—";
+    };
+    box.innerHTML = `
+      <div class="card-box">
+        <h3 style="margin:0 0 6px;">${escapeHtml(displayName(p))}</h3>
+        <div class="muted">${escapeHtml(privacyMode && p.living ? "geschützt" : p.houseName || "Kein Hausname")} · ${escapeHtml(p.clan || "Kein Stamm")}</div>
+        <p style="margin:8px 0;"><strong>Lebensdaten:</strong> ${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}</p>
+        <p style="margin:4px 0;"><strong>Vater:</strong> ${escapeHtml(nameOf(p.fatherId))}</p>
+        <p style="margin:4px 0;"><strong>Mutter:</strong> ${escapeHtml(nameOf(p.motherId))}</p>
+        <p style="margin:4px 0;"><strong>Partner:</strong> ${escapeHtml(nameOf(p.spouseId))}</p>
+        <p style="margin:8px 0 0;">${escapeHtml(privacyMode && p.living ? "" : p.notes || "Keine Chronik-Notizen.")}</p>
+      </div>
+      ${(role === "Admin") ? `
+        <div style="display:flex;gap:8px;">
+          <button id="btnEditSelected" class="btn btn-sm" type="button">Bearbeiten</button>
+          <button id="btnDeleteSelected" class="btn btn-sm" type="button">Löschen</button>
+        </div>` : `<p class="muted">Als Gast kannst du neue Personen zur Prüfung einreichen.</p>`}
+    `;
+    document.getElementById("btnEditSelected")?.addEventListener("click", () => openPersonDialog(p));
+    document.getElementById("btnDeleteSelected")?.addEventListener("click", () => {
+      deletePerson(p);
+    });
+  } else if (activeTab === "clans") {
+    const map = new Map();
+    state.persons.forEach(p => {
+      const k = p.clan || "Ohne Stamm";
+      map.set(k, (map.get(k) || 0) + 1);
+    });
+    box.innerHTML = [...map.entries()].sort((a,b) => b[1]-a[1]).map(([k, count]) =>
+      `<div class="card-box"><strong>${escapeHtml(k)}</strong><div class="muted">${count} Einträge</div></div>`
+    ).join("");
+  } else if (activeTab === "members") {
+    renderMembers(box);
+  } else {
+    if (!state.pendingQueue.length) {
+      box.innerHTML = `<p class="muted">Keine offenen Einreichungen.</p>`;
+      return;
+    }
+    box.innerHTML = state.pendingQueue.map((item, idx) => `
+      <div class="card-box">
+        <strong>${escapeHtml(displayName(item))}</strong> <span class="muted">(${item.birthYear || "?"})</span>
+        <div class="muted">${escapeHtml(privacyMode && item.living ? "" : item.houseName || "")}</div>
+        ${(role === "Admin") ? `
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <button class="btn btn-sm btn-primary" onclick="approveQueue(${idx})">Freigeben</button>
+            <button class="btn btn-sm" onclick="rejectQueue(${idx})">Ablehnen</button>
+          </div>` : ""}
+      </div>
+    `).join("");
+  }
+}
+
+function fillRelationSelects(currentId) {
+  const opts = `<option value="">— Keine Auswahl —</option>` + state.persons
+    .filter(p => p.id !== currentId)
+    .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(displayName(p))} (${p.birthYear || "?"})</option>`)
+    .join("");
+  fatherSelect.innerHTML = opts;
+  motherSelect.innerHTML = opts;
+  spouseSelect.innerHTML = opts;
+}
+
+function openPersonDialog(person = null) {
+  editingId = person ? person.id : null;
+  fillRelationSelects(editingId);
+  const f = document.getElementById("personForm");
+  document.getElementById("dialogTitle").textContent = person ? "Person bearbeiten" : (role === "Gast" ? "Person einreichen (Prüfung)" : "Person erfassen");
+  f.name.value = person?.name || "";
+  f.houseName.value = person?.houseName || "";
+  f.birthYear.value = person?.birthYear || "";
+  f.deathYear.value = person?.deathYear || "";
+  f.clan.value = person?.clan || "";
+  f.fatherId.value = person?.fatherId || "";
+  f.motherId.value = person?.motherId || "";
+  f.spouseId.value = person?.spouseId || "";
+  f.notes.value = person?.notes || "";
+  f.living.checked = Boolean(person?.living);
+  document.getElementById("personDialog").showModal();
+}
+
+document.getElementById("btnAddPerson").addEventListener("click", () => openPersonDialog(null));
+document.getElementById("btnCancelDialog").addEventListener("click", () => document.getElementById("personDialog").close());
+
+document.getElementById("personForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const entry = {
+    id: editingId || ("p_" + Date.now()),
+    name: f.name.value.trim(),
+    houseName: f.houseName.value.trim(),
+    birthYear: f.birthYear.value ? Number(f.birthYear.value) : null,
+    deathYear: f.deathYear.value ? Number(f.deathYear.value) : null,
+    clan: f.clan.value.trim(),
+    fatherId: f.fatherId.value || null,
+    motherId: f.motherId.value || null,
+    spouseId: f.spouseId.value || null,
+    notes: f.notes.value.trim(),
+    living: f.living.checked
+  };
+  const status = role === "Admin" ? "approved" : "pending";
+  if (status === "pending") activeTab = "queue"; else selectedId = entry.id;
+  document.getElementById("personDialog").close();
+  savePersons([entry], status);
+});
+
+document.getElementById("btnPrivacy").addEventListener("click", () => { privacyMode = !privacyMode; render(); });
+document.getElementById("searchInput").addEventListener("input", render);
+document.getElementById("centuryFilter").addEventListener("change", render);
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => { activeTab = t.dataset.tab; renderSidePanel(); }));
+
+document.getElementById("btnZoomIn").addEventListener("click", () => { zoom = Math.min(2, zoom + 0.15); render(); });
+document.getElementById("btnZoomOut").addEventListener("click", () => { zoom = Math.max(0.35, zoom - 0.15); render(); });
+document.getElementById("btnResetView").addEventListener("click", () => { zoom = 1; pan = { x: 24, y: 24 }; render(); });
+
+const viewport = document.getElementById("viewport");
+viewport.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".person-card")) return;
+  draggingPan = true;
+  dragStart = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+  viewport.setPointerCapture(e.pointerId);
+});
+viewport.addEventListener("pointermove", (e) => {
+  if (!draggingPan) return;
+  pan = { x: e.clientX - dragStart.x, y: e.clientY - dragStart.y };
+  document.getElementById("world").style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+});
+viewport.addEventListener("pointerup", () => { draggingPan = false; });
+
+document.getElementById("btnExportJson").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ortschronik-stammbaum-v002.json";
+  a.click();
+});
+
+document.getElementById("importJsonInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file || role !== "Admin") return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!Array.isArray(parsed.persons)) throw new Error("Keine Personenliste gefunden.");
+    await savePersons(parsed.persons, "approved");
+  } catch (err) { alert("Import fehlgeschlagen: " + err.message); }
+});
+
+document.getElementById("btnExportGedcom").addEventListener("click", () => {
+  const lines = ["0 HEAD", "1 GEDC", "2 VERS 5.5.1", "1 CHAR UTF-8"];
+  state.persons.forEach(p => {
+    lines.push(`0 @${p.id}@ INDI`);
+    lines.push(`1 NAME ${p.name.replace(/\s+/g, " ")}`);
+    if (p.birthYear) lines.push(`1 BIRT`, `2 DATE ${p.birthYear}`);
+    if (p.deathYear && !p.living) lines.push(`1 DEAT`, `2 DATE ${p.deathYear}`);
+  });
+  lines.push("0 TRLR");
+  const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ortschronik-v002.ged";
+  a.click();
+});
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+// ---------- Online-Datenbank (Supabase) ----------
+let db = null, me = null, members = [];
+const $ = id => document.getElementById(id);
+const msg = text => { $("loginMsg").textContent = text; };
+const check = ({ data, error }) => { if (error) throw error; return data; };
+
+async function run(task) {
+  try { await task(); await reload(); }
+  catch (err) { alert("Nicht gespeichert: " + err.message); }
+}
+
+async function reload() {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const part = check(await db.from("persons").select("*").order("id").range(from, from + 999));
+    rows.push(...part);
+    if (part.length < 1000) break;
+  }
+  state.persons = rows.filter(r => r.status === "approved").map(r => r.data);
+  state.pendingQueue = rows.filter(r => r.status === "pending").map(r => r.data);
+  if (role === "Admin") members = check(await db.from("members").select("*").order("name"));
+  if (!state.persons.some(p => p.id === selectedId)) selectedId = state.persons[0]?.id || null;
+  render();
+}
+
+function savePersons(list, status) {
+  return run(async () => {
+    const rows = list.map(p => ({ id: p.id, data: p, status, created_by: me.id }));
+    check(role === "Admin" ? await db.from("persons").upsert(rows) : await db.from("persons").insert(rows));
+  });
+}
+
+function deletePerson(p) {
+  if (!confirm(p.name + " wirklich löschen?")) return;
+  run(async () => {
+    for (const x of [...state.persons, ...state.pendingQueue]) {
+      const keys = ["fatherId", "motherId", "spouseId"].filter(k => x[k] === p.id);
+      if (!keys.length) continue;
+      keys.forEach(k => x[k] = null);
+      check(await db.from("persons").update({ data: x }).eq("id", x.id));
+    }
+    check(await db.from("persons").delete().eq("id", p.id));
+  });
+}
+
+window.approveQueue = idx => run(async () =>
+  check(await db.from("persons").update({ status: "approved" }).eq("id", state.pendingQueue[idx].id)));
+window.rejectQueue = idx => {
+  if (confirm("Einreichung wirklich ablehnen?")) run(async () =>
+    check(await db.from("persons").delete().eq("id", state.pendingQueue[idx].id)));
+};
+
+function renderMembers(box) {
+  box.innerHTML = members.map((m, i) => `<div class="card-box">
+    <strong>${escapeHtml(m.name)}</strong><div class="muted">${escapeHtml(m.email)}</div>
+    ${m.role === "admin" ? "<div class=\"muted\">Administrator</div>" :
+      `<button class="btn btn-sm" onclick="toggleMember(${i})">${m.approved ? "Sperren" : "Freischalten"}</button>`}
+  </div>`).join("");
+}
+window.toggleMember = i => run(async () =>
+  check(await db.from("members").update({ approved: !members[i].approved }).eq("user_id", members[i].user_id)));
+
+async function enter() {
+  const { data } = await db.auth.getSession();
+  if (!data.session) return;
+  me = data.session.user;
+  const m = check(await db.from("members").select("*").eq("user_id", me.id).single());
+  if (!m.approved) { msg("Angemeldet. Der Administrator muss dich noch freischalten, lade dann die Seite neu."); return; }
+  role = m.role === "admin" ? "Admin" : "Mitglied";
+  document.querySelectorAll("[data-admin]").forEach(el => el.hidden = role !== "Admin");
+  $("login").hidden = true;
+  await reload();
+}
+
+async function auth(register) {
+  if (!db) return;
+  const email = $("loginEmail").value.trim(), password = $("loginPass").value, name = $("loginName").value.trim();
+  if (register && !name) return msg("Bitte gib deinen Vor- und Nachnamen ein.");
+  try {
+    check(register
+      ? await db.auth.signUp({ email, password, options: { data: { name } } })
+      : await db.auth.signInWithPassword({ email, password }));
+    await enter();
+  } catch (err) { msg("Das hat nicht geklappt: " + err.message); }
+}
+$("loginForm").addEventListener("submit", e => { e.preventDefault(); auth(false); });
+$("btnRegister").addEventListener("click", () => auth(true));
+$("btnLogout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
+
+render();
+if (window.supabase && SUPABASE_URL.startsWith("https://")) {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  enter().catch(err => msg("Verbindung fehlgeschlagen: " + err.message));
+} else msg("Noch nicht eingerichtet: Trage deine Zugangsdaten in config.js ein (siehe README).");

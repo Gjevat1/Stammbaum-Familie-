@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ortschronik & Stammbaum (bis 2.000 Einwohner · 300 Jahre)</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">v002</span>
+      <div>
+        <h1>Ortschronik &amp; Stammbaum</h1>
+        <p class="subtitle">Gemeinschafts-Web-App · bis 2.000 Einwohner · 1726–2026</p>
+      </div>
+    </div>
+    <div class="role-box">
+      <span id="roleBadge" class="role-pill">Rolle: –</span>
+      <button id="btnLogout" class="btn btn-ghost" type="button">Abmelden</button>
+    </div>
+  </header>
+
+  <nav class="toolbar" aria-label="Werkzeuge">
+    <input id="searchInput" class="input" type="search" placeholder="Suche: Name, Hausname, Hof, Jahr..." />
+    <select id="centuryFilter" class="select" aria-label="Zeitraum filtern">
+      <option value="all">Alle Zeiträume (300 J.)</option>
+      <option value="1726-1800">1726–1800</option>
+      <option value="1801-1900">1801–1900</option>
+      <option value="1901-2026">1901–2026</option>
+    </select>
+    <button id="btnAddPerson" class="btn btn-primary" type="button">+ Person</button>
+    <button data-admin hidden id="btnExportJson" class="btn" type="button">JSON Export</button>
+    <label data-admin hidden class="btn" for="importJsonInput">JSON Import</label>
+    <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+    <button data-admin hidden id="btnExportGedcom" class="btn" type="button">GEDCOM</button>
+    <button id="btnPrivacy" class="btn" type="button">Datenschutz: AUS</button>
+  </nav>
+
+  <section class="stats-bar" id="statsBar"></section>
+
+  <main class="layout">
+    <section class="canvas-panel">
+      <div class="canvas-controls">
+        <button id="btnZoomIn" class="btn btn-sm" type="button">+</button>
+        <button id="btnZoomOut" class="btn btn-sm" type="button">−</button>
+        <button id="btnResetView" class="btn btn-sm" type="button">Zentrieren</button>
+        <span id="zoomLabel" class="muted">100%</span>
+      </div>
+      <div id="viewport" class="viewport">
+        <div id="world" class="world">
+          <svg id="edgesSvg" class="edges-svg"></svg>
+          <div id="nodesLayer" class="nodes-layer"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="details">Details</button>
+        <button class="tab" data-tab="clans">Stämme / Höfe</button>
+        <button class="tab" data-tab="queue">Einreichungen (<span id="queueCount">0</span>)</button>
+        <button class="tab" data-tab="members" data-admin hidden>Mitglieder</button>
+      </div>
+      <div id="tabContent" class="tab-content"></div>
+    </aside>
+  </main>
+
+  <dialog id="personDialog" class="dialog">
+    <form id="personForm" method="dialog" class="form-grid">
+      <h2 id="dialogTitle">Person erfassen</h2>
+      <label>Vor- und Nachname*
+        <input name="name" required placeholder="z. B. Josef Gruber" />
+      </label>
+      <label>Hausname / Vulgo / Hof
+        <input name="houseName" placeholder="z. B. Obermüller, vlg. Sepp" />
+      </label>
+      <div class="two-col">
+        <label>Geburtsjahr
+          <input name="birthYear" type="number" min="1650" max="2026" placeholder="1845" />
+        </label>
+        <label>Sterbejahr
+          <input name="deathYear" type="number" min="1650" max="2026" placeholder="1918" />
+        </label>
+      </div>
+      <label>Stamm / Linie
+        <input name="clan" placeholder="z. B. Stamm Gruber" />
+      </label>
+      <label>Vater (ID oder Auswahl)
+        <select name="fatherId" id="fatherSelect"></select>
+      </label>
+      <label>Mutter (Auswahl)
+        <select name="motherId" id="motherSelect"></select>
+      </label>
+      <label>Ehepartner (Auswahl)
+        <select name="spouseId" id="spouseSelect"></select>
+      </label>
+      <label>Notizen / Chronik
+        <textarea name="notes" rows="3" placeholder="Beruf, Kircheneintrag, Auswanderung..."></textarea>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="living" />
+        <span>Lebende Person (im Datenschutz-Modus anonymisieren)</span>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="btnCancelDialog" class="btn btn-ghost">Abbrechen</button>
+        <button type="submit" class="btn btn-primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="login" class="login">
+    <form id="loginForm" class="dialog form-grid">
+      <h2>Ortschronik &amp; Stammbaum</h2>
+      <p class="muted">Nur für freigeschaltete Verwandte.</p>
+      <label>E-Mail <input id="loginEmail" type="email" required autocomplete="email" /></label>
+      <label>Passwort (mind. 6 Zeichen) <input id="loginPass" type="password" required minlength="6" /></label>
+      <label>Vor- und Nachname (nur beim Registrieren) <input id="loginName" autocomplete="name" /></label>
+      <button class="btn btn-primary" type="submit">Anmelden</button>
+      <button class="btn" type="button" id="btnRegister">Neu registrieren</button>
+      <p id="loginMsg" class="muted" role="status"></p>
+    </form>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
