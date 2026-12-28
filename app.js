@@ -17,29 +17,42 @@ function displayName(p) {
 }
 
 function computePositions(persons) {
-  const byGen = new Map();
-  const depthOf = (id, seen = new Set()) => {
-    if (!id || seen.has(id)) return 0;
-    seen.add(id);
-    const p = persons.find(x => x.id === id);
-    if (!p) return 0;
-    const parentDepths = [p.fatherId, p.motherId].filter(Boolean).map(pid => depthOf(pid, new Set(seen)));
-    if (parentDepths.length) return Math.max(...parentDepths) + 1;
-    if (p.birthYear) {
-      const approx = Math.floor((p.birthYear - 1726) / 32);
-      return Math.max(0, Math.min(9, approx));
-    }
-    return 0;
-  };
-  persons.forEach(p => {
-    const g = depthOf(p.id);
-    if (!byGen.has(g)) byGen.set(g, []);
-    byGen.get(g).push(p);
-  });
+  const byId = new Map(persons.map(p => [p.id, p]));
+  const gen = new Map(persons.map(p => [p.id, 0]));
+  // Kinder eine Reihe unter die Eltern, Partner in dieselbe Reihe.
+  for (let round = 0; round < 40; round++) {
+    let changed = false;
+    const lift = (id, g) => { if (gen.get(id) < g) { gen.set(id, g); changed = true; } };
+    persons.forEach(p => {
+      [p.fatherId, p.motherId].forEach(pid => { if (byId.has(pid)) lift(p.id, gen.get(pid) + 1); });
+      if (byId.has(p.spouseId)) { lift(p.id, gen.get(p.spouseId)); lift(p.spouseId, gen.get(p.id)); }
+    });
+    if (!changed) break;
+  }
+  const rows = [];
+  persons.forEach(p => (rows[gen.get(p.id)] ||= []).push(p));
   const pos = new Map();
-  [...byGen.entries()].sort((a, b) => a[0] - b[0]).forEach(([g, list]) => {
-    list.forEach((p, idx) => {
-      pos.set(p.id, { x: 60 + idx * 250, y: 70 + g * 175 });
+  rows.forEach((row, g) => {
+    // Unter die Eltern sortieren, Partner direkt daneben stellen.
+    const wish = p => {
+      const xs = [p.fatherId, p.motherId].map(id => pos.get(id)?.x).filter(x => x !== undefined);
+      return xs.length ? xs.reduce((a, b) => a + b) / xs.length : null;
+    };
+    const placed = new Set();
+    const units = [];
+    row.forEach(p => {
+      if (placed.has(p.id)) return;
+      const unit = [p, ...row.filter(q => q.id !== p.id && !placed.has(q.id) && (q.id === p.spouseId || q.spouseId === p.id))];
+      unit.forEach(q => placed.add(q.id));
+      const w = unit.map(wish).filter(x => x !== null);
+      units.push({ unit, x: w.length ? w.reduce((a, b) => a + b) / w.length : null });
+    });
+    units.sort((a, b) => (a.x ?? 1e9) - (b.x ?? 1e9));
+    let next = 60;
+    units.forEach(({ unit, x }) => {
+      let at = Math.max(next, x === null ? next : x - (unit.length - 1) * 125);
+      unit.forEach(q => { pos.set(q.id, { x: at, y: 70 + g * 175 }); at += 250; });
+      next = at + 20;
     });
   });
   return pos;
@@ -67,6 +80,19 @@ function render() {
   const edgesSvg = document.getElementById("edgesSvg");
   nodesLayer.innerHTML = "";
   edgesSvg.innerHTML = "";
+
+  const pairs = new Set();
+  list.forEach(p => {
+    const a = pos.get(p.id), b = pos.get(p.spouseId);
+    const key = [p.id, p.spouseId].sort().join("|");
+    if (!a || !b || pairs.has(key)) return;
+    pairs.add(key);
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    const [l, r] = a.x < b.x ? [a, b] : [b, a];
+    Object.entries({ x1: l.x + 210, y1: l.y + 40, x2: r.x, y2: r.y + 40, stroke: "#9a5b13", "stroke-width": 3 })
+      .forEach(([n, v]) => line.setAttribute(n, v));
+    edgesSvg.appendChild(line);
+  });
 
   list.forEach(p => {
     const pt = pos.get(p.id);
@@ -138,12 +164,20 @@ function renderSidePanel() {
         <p style="margin:4px 0;"><strong>Partner:</strong> ${escapeHtml(nameOf(p.spouseId))}</p>
         <p style="margin:8px 0 0;">${escapeHtml(privacyMode && p.living ? "" : p.notes || "Keine Chronik-Notizen.")}</p>
       </div>
+      <div class="relatives">
+        ${p.fatherId ? "" : `<button class="btn" type="button" data-add="father">+ Vater</button>`}
+        ${p.motherId ? "" : `<button class="btn" type="button" data-add="mother">+ Mutter</button>`}
+        ${p.spouseId ? "" : `<button class="btn" type="button" data-add="partner">+ Partner/in</button>`}
+        <button class="btn" type="button" data-add="childOfFather">+ Kind (als Vater)</button>
+        <button class="btn" type="button" data-add="childOfMother">+ Kind (als Mutter)</button>
+      </div>
       ${(role === "Admin") ? `
         <div style="display:flex;gap:8px;">
           <button id="btnEditSelected" class="btn btn-sm" type="button">Bearbeiten</button>
           <button id="btnDeleteSelected" class="btn btn-sm" type="button">Löschen</button>
-        </div>` : `<p class="muted">Als Gast kannst du neue Personen zur Prüfung einreichen.</p>`}
+        </div>` : `<p class="muted">Neue Einträge prüft zuerst der Administrator.</p>`}
     `;
+    box.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => addRelative(p, b.dataset.add)));
     document.getElementById("btnEditSelected")?.addEventListener("click", () => openPersonDialog(p));
     document.getElementById("btnDeleteSelected")?.addEventListener("click", () => {
       deletePerson(p);
@@ -188,7 +222,30 @@ function fillRelationSelects(currentId) {
   spouseSelect.innerHTML = opts;
 }
 
+let pendingLink = null;
+
+function addRelative(p, type) {
+  openPersonDialog(null);
+  const f = document.getElementById("personForm");
+  f.clan.value = p.clan || "";
+  if (type === "childOfFather") { f.fatherId.value = p.id; f.motherId.value = p.spouseId || ""; }
+  else if (type === "childOfMother") { f.motherId.value = p.id; f.fatherId.value = p.spouseId || ""; }
+  else if (type === "partner") f.spouseId.value = p.id;
+  if (type === "father" || type === "mother" || type === "partner")
+    pendingLink = { key: type === "partner" ? "spouseId" : type + "Id", id: p.id };
+}
+
+// Trägt die Gegenrichtung bei der bestehenden Person ein (nur Admin darf das).
+async function applyLink(p) {
+  const link = p.link || (p.spouseId ? { key: "spouseId", id: p.spouseId } : null);
+  const target = link && state.persons.find(x => x.id === link.id);
+  if (!target || target[link.key]) return;
+  target[link.key] = p.id;
+  check(await db.from("persons").update({ data: target }).eq("id", target.id));
+}
+
 function openPersonDialog(person = null) {
+  pendingLink = null;
   editingId = person ? person.id : null;
   fillRelationSelects(editingId);
   const f = document.getElementById("personForm");
@@ -225,6 +282,7 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
     notes: f.notes.value.trim(),
     living: f.living.checked
   };
+  if (pendingLink) entry.link = pendingLink;
   const status = role === "Admin" ? "approved" : "pending";
   if (status === "pending") activeTab = "queue"; else selectedId = entry.id;
   document.getElementById("personDialog").close();
@@ -258,7 +316,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v003.json";
+  a.download = "ortschronik-stammbaum-v004.json";
   a.click();
 });
 
@@ -285,7 +343,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v003.ged";
+  a.download = "ortschronik-v004.ged";
   a.click();
 });
 
@@ -322,6 +380,7 @@ function savePersons(list, status) {
   return run(async () => {
     const rows = list.map(p => ({ id: p.id, data: p, status, created_by: me.id }));
     check(role === "Admin" ? await db.from("persons").upsert(rows) : await db.from("persons").insert(rows));
+    if (role === "Admin") for (const p of list) await applyLink(p);
   });
 }
 
@@ -338,8 +397,11 @@ function deletePerson(p) {
   });
 }
 
-window.approveQueue = idx => run(async () =>
-  check(await db.from("persons").update({ status: "approved" }).eq("id", state.pendingQueue[idx].id)));
+window.approveQueue = idx => run(async () => {
+  const p = state.pendingQueue[idx];
+  check(await db.from("persons").update({ status: "approved" }).eq("id", p.id));
+  await applyLink(p);
+});
 window.rejectQueue = idx => {
   if (confirm("Einreichung wirklich ablehnen?")) run(async () =>
     check(await db.from("persons").delete().eq("id", state.pendingQueue[idx].id)));

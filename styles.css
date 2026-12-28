@@ -153,3 +153,5 @@ h1 { margin: 0; font-size: 18px; }
 [hidden] { display: none !important; }
 .login { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; overflow: auto; padding: 16px; }
 .login .dialog { margin: auto; background: var(--panel); }
+.edges-svg { overflow: visible; }
+.relatives { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
