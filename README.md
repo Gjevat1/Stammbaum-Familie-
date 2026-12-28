@@ -1,4 +1,4 @@
-# Ortschronik & Stammbaum (v005)
+# Ortschronik & Stammbaum (v006)
 
 Du bist Administrator. Verwandte registrieren sich über den Link, du schaltest sie frei.
 Ihre Einträge erscheinen für alle, sobald du sie freigibst.
@@ -13,7 +13,7 @@ Ihre Einträge erscheinen für alle, sobald du sie freigibst.
 7. Seite neu laden und den Link verteilen.
 
 ## Gut zu wissen
-- Alte Daten aus v001: dort "JSON Export", in v005 als Admin "JSON Import".
+- Alte Daten aus v001: dort "JSON Export", in v006 als Admin "JSON Import".
 - Weil E-Mails nicht bestätigt werden: nur Personen freischalten, die du wirklich kennst.
 - Passwort vergessen: noch keine Funktion in der App.
 - Freie Supabase-Projekte werden bei längerer Inaktivität pausiert.

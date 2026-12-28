@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">v005</span>
+      <span class="brand-badge">v006</span>
       <div>
         <h1>Ortschronik &amp; Stammbaum</h1>
         <p class="subtitle">Gemeinschafts-Web-App · bis 2.000 Einwohner · 1726–2026</p>
@@ -113,11 +113,14 @@
     <form id="loginForm" class="dialog form-grid">
       <h2>Ortschronik &amp; Stammbaum</h2>
       <p class="muted">Nur für freigeschaltete Verwandte.</p>
+      <h3 id="loginTitle">Anmelden</h3>
       <label>E-Mail <input id="loginEmail" type="email" required autocomplete="email" /></label>
-      <label>Passwort (mind. 6 Zeichen) <input id="loginPass" type="password" required minlength="6" /></label>
-      <label>Vor- und Nachname (nur beim Registrieren) <input id="loginName" autocomplete="name" /></label>
-      <button class="btn btn-primary" type="submit">Anmelden</button>
-      <button class="btn" type="button" id="btnRegister">Neu registrieren</button>
+      <label>Passwort (mind. 6 Zeichen) <input id="loginPass" type="password" required minlength="6" autocomplete="current-password" /></label>
+      <label data-register hidden>Passwort wiederholen <input id="loginPass2" type="password" autocomplete="new-password" /></label>
+      <label class="checkbox-row"><input id="showPass" type="checkbox" /> <span>Passwort anzeigen</span></label>
+      <label data-register hidden>Vor- und Nachname <input id="loginName" autocomplete="name" /></label>
+      <button id="btnAuth" class="btn btn-primary" type="submit">Anmelden</button>
+      <button id="btnMode" class="btn" type="button">Noch kein Konto? Registrieren</button>
       <p id="loginMsg" class="muted" role="status"></p>
     </form>
   </div>

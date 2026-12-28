@@ -316,7 +316,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v005.json";
+  a.download = "ortschronik-stammbaum-v006.json";
   a.click();
 });
 
@@ -343,7 +343,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v005.ged";
+  a.download = "ortschronik-v006.ged";
   a.click();
 });
 
@@ -419,29 +419,57 @@ window.toggleMember = i => run(async () =>
 
 async function enter() {
   const { data } = await db.auth.getSession();
-  if (!data.session) return;
+  if (!data.session) return false;
   me = data.session.user;
-  const m = check(await db.from("members").select("*").eq("user_id", me.id).single());
-  if (!m.approved) { msg("Angemeldet. Der Administrator muss dich noch freischalten, lade dann die Seite neu."); return; }
+  const m = check(await db.from("members").select("*").eq("user_id", me.id).maybeSingle());
+  if (!m) { msg("Konto vorhanden, aber noch nicht in der Mitgliederliste. Der Administrator muss den SQL-Befehl ausführen."); return true; }
+  if (!m.approved) { msg("Angemeldet. Der Administrator muss dich noch freischalten, lade dann die Seite neu."); return true; }
   role = m.role === "admin" ? "Admin" : "Mitglied";
   document.querySelectorAll("[data-admin]").forEach(el => el.hidden = role !== "Admin");
   $("login").hidden = true;
   await reload();
+  return true;
 }
 
-async function auth(register) {
+let registering = false;
+function setMode(register) {
+  registering = register;
+  document.querySelectorAll("[data-register]").forEach(el => el.hidden = !register);
+  $("loginPass2").required = $("loginName").required = register;
+  $("loginPass").autocomplete = register ? "new-password" : "current-password";
+  $("loginTitle").textContent = register ? "Neu registrieren" : "Anmelden";
+  $("btnAuth").textContent = register ? "Konto erstellen" : "Anmelden";
+  $("btnMode").textContent = register ? "Zurück zum Anmelden" : "Noch kein Konto? Registrieren";
+  msg("");
+}
+
+function explain(text) {
+  if (/invalid login/i.test(text)) return "E-Mail oder Passwort stimmt nicht, oder es gibt noch kein Konto.";
+  if (/not confirmed/i.test(text)) return "Die E-Mail-Adresse ist noch nicht bestätigt.";
+  if (/already registered/i.test(text)) return "Für diese E-Mail gibt es schon ein Konto.";
+  if (/security purposes|rate limit/i.test(text)) return "Zu viele Versuche. Warte bitte ein paar Minuten.";
+  return text;
+}
+
+async function auth() {
   if (!db) return;
   const email = $("loginEmail").value.trim(), password = $("loginPass").value, name = $("loginName").value.trim();
-  if (register && !name) return msg("Bitte gib deinen Vor- und Nachnamen ein.");
+  if (registering && password !== $("loginPass2").value) return msg("Die beiden Passwörter sind nicht gleich.");
+  if (registering && !name) return msg("Bitte gib deinen Vor- und Nachnamen ein.");
+  $("btnAuth").disabled = true;
+  msg("Bitte warten …");
   try {
-    check(register
+    const result = check(registering
       ? await db.auth.signUp({ email, password, options: { data: { name } } })
       : await db.auth.signInWithPassword({ email, password }));
-    await enter();
-  } catch (err) { msg("Das hat nicht geklappt: " + err.message); }
+    if (registering && result.user?.identities?.length === 0) msg("Für diese E-Mail gibt es schon ein Konto.");
+    else if (!await enter()) msg("Konto angelegt, aber noch nicht aktiv: Die E-Mail muss erst bestätigt werden. Schau in dein Postfach.");
+  } catch (err) { msg("Das hat nicht geklappt: " + explain(err.message)); }
+  finally { $("btnAuth").disabled = false; }
 }
-$("loginForm").addEventListener("submit", e => { e.preventDefault(); auth(false); });
-$("btnRegister").addEventListener("click", () => auth(true));
+$("loginForm").addEventListener("submit", e => { e.preventDefault(); auth(); });
+$("btnMode").addEventListener("click", () => setMode(!registering));
+$("showPass").addEventListener("change", e => $("loginPass").type = $("loginPass2").type = e.target.checked ? "text" : "password");
 $("btnLogout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
 
 render();
