@@ -1,4 +1,4 @@
-# Ortschronik & Stammbaum (v002)
+# Ortschronik & Stammbaum (v003)
 
 Du bist Administrator. Verwandte registrieren sich über den Link, du schaltest sie frei.
 Ihre Einträge erscheinen für alle, sobald du sie freigibst.
@@ -8,12 +8,12 @@ Ihre Einträge erscheinen für alle, sobald du sie freigibst.
 2. SQL Editor: Inhalt von `setup.sql` einfügen und ausführen.
 3. Authentication → Sign In / Providers → Email: **Confirm email** ausschalten.
 4. Projekt-URL und anon/publishable Key in `config.js` eintragen.
-5. Alle Dateien auf GitHub hochladen, Settings → Pages → Branch `main`, Ordner `/ (root)`.
+5. ZIP entpacken, alle Dateien auf GitHub hochladen (Add file → Upload files), Settings → Pages → Branch `main`, Ordner `/ (root)`.
 6. Link öffnen, selbst registrieren, dann die letzte Zeile aus `setup.sql` mit deiner E-Mail ausführen.
 7. Seite neu laden und den Link verteilen.
 
 ## Gut zu wissen
-- Alte Daten aus v001: dort "JSON Export", in v002 als Admin "JSON Import".
+- Alte Daten aus v001: dort "JSON Export", in v003 als Admin "JSON Import".
 - Weil E-Mails nicht bestätigt werden: nur Personen freischalten, die du wirklich kennst.
 - Passwort vergessen: noch keine Funktion in der App.
 - Freie Supabase-Projekte werden bei längerer Inaktivität pausiert.
