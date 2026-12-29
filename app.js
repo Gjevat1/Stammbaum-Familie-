@@ -316,7 +316,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v007.json";
+  a.download = "ortschronik-stammbaum-v008.json";
   a.click();
 });
 
@@ -343,7 +343,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v007.ged";
+  a.download = "ortschronik-v008.ged";
   a.click();
 });
 
@@ -477,3 +477,8 @@ if (window.supabase && SUPABASE_URL.startsWith("https://")) {
   db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   enter().catch(err => msg("Verbindung fehlgeschlagen: " + err.message));
 } else msg("Noch nicht eingerichtet: Trage deine Zugangsdaten in config.js ein (siehe README).");
+
+// Handy: nach Tippen auf einen Reiter zum Inhalt springen
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+  if (window.innerWidth <= 900) document.getElementById("tabContent").scrollIntoView({ behavior: "smooth" });
+}));
