@@ -95,6 +95,13 @@ Cousine|Kushërira|Cousin|Kuzen|Sestrična
 Brüder|Vëllezër|Brothers|Erkek kardeşler|Braća
 Schwestern|Motra|Sisters|Kız kardeşler|Sestre
 Partner|Partner|Partner|Eş|Partner
+Geburtsort|Vendlindja|Place of birth|Doğum yeri|Mjesto rođenja
+Geburtsort:|Vendlindja:|Place of birth:|Doğum yeri:|Mjesto rođenja:
+Jetziger Wohnort|Vendbanimi aktual|Current residence|Şu anki ikamet|Sadašnje prebivalište
+Wohnort:|Vendbanimi:|Residence:|İkamet:|Prebivalište:
+Kommentare|Komente|Comments|Yorumlar|Komentari
+Kommentar speichern|Ruaj komentin|Save comment|Yorumu kaydet|Spremi komentar
+Geburtsdatum unbekannt? Schreib hier, was du darüber weißt.|Data e lindjes e panjohur? Shkruaj këtu çka di.|Birth date unknown? Write what you know.|Doğum tarihi bilinmiyor mu? Bildiklerinizi yazın.|Datum rođenja nepoznat? Napišite što znate.
 `.trim().split("\n").map(r => r.split("|"));
 
 let lang = "de";
@@ -105,7 +112,7 @@ function translate(root = document.body) {
   if (!root) return;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walk.currentNode; n; n = walk.nextNode()) {
-    if (n.nodeType !== 3 || n.parentElement.closest("textarea,script,style,.person-card,h3")) continue;
+    if (n.nodeType !== 3 || n.parentElement.closest("textarea,script,style,.person-card,h3,.nt")) continue;
     n.de ??= n.nodeValue;
     const key = n.de.trim();
     if (key) n.nodeValue = n.de.replace(key, () => tr(key));

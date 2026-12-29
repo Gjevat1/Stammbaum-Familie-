@@ -327,6 +327,8 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
     motherId: f.motherId.value || null,
     spouseId: f.spouseId.value || null,
     notes: f.notes.value.trim(),
+    birthPlace: f.birthPlace.value.trim(),
+    residence: f.residence.value.trim(),
     country: f.country.value.trim(),
     city: f.city.value.trim(),
     village: f.village.value.trim(),
@@ -378,7 +380,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v019.json";
+  a.download = "ortschronik-stammbaum-v020.json";
   a.click();
 });
 
@@ -405,7 +407,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v019.ged";
+  a.download = "ortschronik-v020.ged";
   a.click();
 });
 
@@ -445,7 +447,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status: list[0].id === myRow?.person_id ? "approved" : status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v019 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v020 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -880,3 +882,51 @@ reload = async function () {
     state.persons.find(x => mine.length > 1 && mine.every(w => words(x.name).includes(w)));
   if (hit) { selectedId = hit.id; activeTab = "details"; render(); }
 };
+
+// ---------- Geburtsort, Wohnort, Kommentare ----------
+const openBeforePlaces = openPersonDialog;
+openPersonDialog = function (p = null) {
+  openBeforePlaces(p);
+  const f = document.getElementById("personForm");
+  f.birthPlace.value = p?.birthPlace || "";
+  f.residence.value = p?.residence || "";
+};
+const sideBeforeComments = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeComments();
+  const p = state.persons.find(x => x.id === selectedId);
+  if (activeTab !== "details" || !p || !db || !me) return;
+  const box = document.getElementById("tabContent");
+  const card = [...box.querySelectorAll(".card-box")].find(c => c.querySelector("h3"));
+  if (!(privacyMode && p.living)) card?.insertAdjacentHTML("beforeend",
+    `<p><strong>Geburtsort:</strong> <span class="nt">${escapeHtml(p.birthPlace || "—")}</span></p>
+     <p><strong>Wohnort:</strong> <span class="nt">${escapeHtml(p.residence || "—")}</span></p>`);
+  box.insertAdjacentHTML("beforeend", `<div class="card-box" id="comments"><strong>Kommentare</strong>
+    ${p.birthDate ? "" : "<p>Geburtsdatum unbekannt? Schreib hier, was du darüber weißt.</p>"}
+    <div id="commentList" class="nt"></div>
+    <textarea id="commentText" rows="3" maxlength="1000" style="width:100%;box-sizing:border-box;margin:8px 0;"></textarea>
+    <button id="commentSend" class="btn btn-primary" type="button">Kommentar speichern</button></div>`);
+  const list = document.getElementById("commentList");
+  const show = async () => {
+    const { data, error } = await db.from("comments").select("*").eq("person_id", p.id).order("created_at");
+    if (error) { list.textContent = "Kommentare sind noch nicht eingerichtet (SQL für v020)."; return; }
+    list.innerHTML = data.map(c => `<p><strong>${escapeHtml(c.author || "")}</strong> · ${c.created_at ? new Date(c.created_at).toLocaleDateString("de-AT") : ""}<br>${escapeHtml(c.body)}
+      ${role === "Admin" || c.user_id === me.id ? `<br><button class="btn btn-sm" type="button" data-del="${escapeHtml(c.id)}">Löschen</button>` : ""}</p>`).join("");
+    list.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("Kommentar löschen?")) return;
+      const { error } = await db.from("comments").delete().eq("id", b.dataset.del);
+      if (error) alert(error.message); else show();
+    }));
+  };
+  document.getElementById("commentSend").addEventListener("click", async e => {
+    const field = document.getElementById("commentText"), body = field.value.trim();
+    if (!body) return;
+    e.target.disabled = true;
+    const { error } = await db.from("comments").insert({ person_id: p.id, body });
+    e.target.disabled = false;
+    if (error) alert("Nicht gespeichert: " + error.message);
+    else { field.value = ""; show(); }
+  });
+  show();
+};
+render();

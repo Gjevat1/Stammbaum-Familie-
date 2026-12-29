@@ -67,3 +67,25 @@ $$ select person_id from members where user_id = auth.uid() and approved $$;
 drop policy if exists p_update_self on public.persons;
 create policy p_update_self on public.persons for update to authenticated
   using (id = my_person()) with check (id = my_person() and status = 'approved');
+
+-- Ab v020: Kommentare
+create table if not exists public.comments (
+  id uuid primary key default gen_random_uuid(),
+  person_id text not null references public.persons on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  author text,
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create or replace function public.set_author() returns trigger language plpgsql security definer set search_path = public as
+$$ begin new.author := (select name from members where user_id = auth.uid()); new.created_at := now(); return new; end $$;
+drop trigger if exists comment_author on public.comments;
+create trigger comment_author before insert on public.comments for each row execute function public.set_author();
+alter table public.comments enable row level security;
+grant select, insert, delete on public.comments to authenticated;
+drop policy if exists c_read on public.comments;
+drop policy if exists c_insert on public.comments;
+drop policy if exists c_delete on public.comments;
+create policy c_read on public.comments for select to authenticated using (is_member());
+create policy c_insert on public.comments for insert to authenticated with check (is_member() and user_id = auth.uid());
+create policy c_delete on public.comments for delete to authenticated using (is_admin() or (is_member() and user_id = auth.uid()));
