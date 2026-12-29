@@ -117,7 +117,7 @@ function render() {
     card.style.top = pt.y + "px";
     const years = `${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}`;
     card.innerHTML = `
-      <div class="person-name">${escapeHtml(displayName(p))}</div>
+      ${photoTag(p, 40)}<div class="person-name">${escapeHtml(displayName(p))}</div>
       <div class="person-meta">${escapeHtml(years)} · ${escapeHtml(p.clan || "Ohne Stamm")}</div>
       ${p.houseName && !(privacyMode && p.living) ? `<div class="person-house">${escapeHtml(p.houseName)}</div>` : ""}
     `;
@@ -156,9 +156,10 @@ function renderSidePanel() {
     };
     box.innerHTML = `
       <div class="card-box">
+        ${photoTag(p, 96)}
         <h3 style="margin:0 0 6px;">${escapeHtml(displayName(p))}</h3>
         <div class="muted">${escapeHtml(privacyMode && p.living ? "geschützt" : p.houseName || "Kein Hausname")} · ${escapeHtml(p.clan || "Kein Stamm")}</div>
-        <p style="margin:8px 0;"><strong>Lebensdaten:</strong> ${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}</p>
+        <p style="margin:8px 0;clear:both;"><strong>Lebensdaten:</strong> ${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}</p>
         <p style="margin:4px 0;"><strong>Vater:</strong> ${escapeHtml(nameOf(p.fatherId))}</p>
         <p style="margin:4px 0;"><strong>Mutter:</strong> ${escapeHtml(nameOf(p.motherId))}</p>
         <p style="margin:4px 0;"><strong>Partner:</strong> ${escapeHtml(nameOf(p.spouseId))}</p>
@@ -223,6 +224,13 @@ function fillRelationSelects(currentId) {
 }
 
 let pendingLink = null;
+let newPhoto = null;
+
+// Nur selbst erzeugte, kleine JPEG-Bilder anzeigen.
+function photoTag(p, size) {
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p.photo || "") || (privacyMode && p.living)) return "";
+  return `<img src="${p.photo}" alt="" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:50%;float:left;margin-right:8px;">`;
+}
 
 function addRelative(p, type) {
   openPersonDialog(null);
@@ -260,6 +268,9 @@ function openPersonDialog(person = null) {
   f.spouseId.value = person?.spouseId || "";
   f.notes.value = person?.notes || "";
   f.living.checked = Boolean(person?.living);
+  newPhoto = null;
+  $("photoInput").value = "";
+  f.removePhoto.checked = false;
   document.getElementById("personDialog").showModal();
 }
 
@@ -284,9 +295,16 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
   };
   if (pendingLink) entry.link = pendingLink;
   const status = role === "Admin" ? "approved" : "pending";
-  if (status === "pending") activeTab = "queue"; else selectedId = entry.id;
+  if (status === "pending") activeTab = "queue"; else { selectedId = pendingLink ? pendingLink.id : entry.id; activeTab = "details"; }
   document.getElementById("personDialog").close();
-  savePersons([entry], status);
+  if (newPhoto) entry.photo = newPhoto;
+  else if (!f.removePhoto.checked) {
+    const old = state.persons.find(x => x.id === editingId);
+    if (old?.photo) entry.photo = old.photo;
+  }
+  savePersons([entry], status).then(() => {
+    if (status === "pending") alert("Gesendet. Der Eintrag erscheint im Baum, sobald der Administrator ihn freigibt.");
+  });
 });
 
 document.getElementById("btnPrivacy").addEventListener("click", () => { privacyMode = !privacyMode; render(); });
@@ -316,7 +334,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v008.json";
+  a.download = "ortschronik-stammbaum-v009.json";
   a.click();
 });
 
@@ -343,7 +361,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v008.ged";
+  a.download = "ortschronik-v009.ged";
   a.click();
 });
 
@@ -482,3 +500,17 @@ if (window.supabase && SUPABASE_URL.startsWith("https://")) {
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
   if (window.innerWidth <= 900) document.getElementById("tabContent").scrollIntoView({ behavior: "smooth" });
 }));
+
+// Foto verkleinern, bevor es gespeichert wird
+$("photoInput").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const img = await createImageBitmap(file);
+    const side = Math.min(img.width, img.height);
+    const c = document.createElement("canvas");
+    c.width = c.height = 220;
+    c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 220, 220);
+    newPhoto = c.toDataURL("image/jpeg", 0.7);
+  } catch { alert("Dieses Bild kann nicht gelesen werden."); e.target.value = ""; }
+});
