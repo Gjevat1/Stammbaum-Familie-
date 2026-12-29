@@ -159,7 +159,8 @@ function renderSidePanel() {
         ${photoTag(p, 96)}
         <h3 style="margin:0 0 6px;">${escapeHtml(displayName(p))}</h3>
         <div class="muted">${escapeHtml(privacyMode && p.living ? "geschützt" : p.houseName || "Kein Hausname")} · ${escapeHtml(p.clan || "Kein Stamm")}</div>
-        <p style="margin:8px 0;clear:both;"><strong>Lebensdaten:</strong> ${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}</p>
+        <p style="margin:8px 0;clear:both;"><strong>Geboren:</strong> ${p.birthDate && !(privacyMode && p.living) ? escapeHtml(p.birthDate.split("-").reverse().join(".")) : (p.birthYear || "?")}</p>
+        <p style="margin:8px 0;"><strong>Lebensdaten:</strong> ${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}</p>
         <p style="margin:4px 0;"><strong>Vater:</strong> ${escapeHtml(nameOf(p.fatherId))}</p>
         <p style="margin:4px 0;"><strong>Mutter:</strong> ${escapeHtml(nameOf(p.motherId))}</p>
         <p style="margin:4px 0;"><strong>Partner:</strong> ${escapeHtml(nameOf(p.spouseId))}</p>
@@ -172,6 +173,7 @@ function renderSidePanel() {
         <button class="btn" type="button" data-add="childOfFather">+ Kind (als Vater)</button>
         <button class="btn" type="button" data-add="childOfMother">+ Kind (als Mutter)</button>
       </div>
+      ${(role !== "Admin" && p.createdBy === me?.id) ? `<button id="btnEditOwn" class="btn" type="button">Meinen Eintrag korrigieren</button>` : ""}
       ${(role === "Admin") ? `
         <div style="display:flex;gap:8px;">
           <button id="btnEditSelected" class="btn btn-sm" type="button">Bearbeiten</button>
@@ -179,6 +181,7 @@ function renderSidePanel() {
         </div>` : `<p class="muted">Neue Einträge prüft zuerst der Administrator.</p>`}
     `;
     box.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => addRelative(p, b.dataset.add)));
+    document.getElementById("btnEditOwn")?.addEventListener("click", () => openPersonDialog(p));
     document.getElementById("btnEditSelected")?.addEventListener("click", () => openPersonDialog(p));
     document.getElementById("btnDeleteSelected")?.addEventListener("click", () => {
       deletePerson(p);
@@ -261,6 +264,7 @@ function openPersonDialog(person = null) {
   f.name.value = person?.name || "";
   f.houseName.value = person?.houseName || "";
   f.birthYear.value = person?.birthYear || "";
+  f.birthDate.value = person?.birthDate || "";
   f.deathYear.value = person?.deathYear || "";
   f.clan.value = person?.clan || "";
   f.fatherId.value = person?.fatherId || "";
@@ -297,9 +301,12 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
   const status = role === "Admin" ? "approved" : "pending";
   if (status === "pending") activeTab = "queue"; else { selectedId = pendingLink ? pendingLink.id : entry.id; activeTab = "details"; }
   document.getElementById("personDialog").close();
+  const old = [...state.persons, ...state.pendingQueue].find(x => x.id === editingId);
+  if (old) { entry.createdBy = old.createdBy; if (old.link) entry.link = old.link; }
+  entry.birthDate = f.birthDate.value || null;
+  if (entry.birthDate) entry.birthYear = Number(entry.birthDate.slice(0, 4));
   if (newPhoto) entry.photo = newPhoto;
   else if (!f.removePhoto.checked) {
-    const old = state.persons.find(x => x.id === editingId);
     if (old?.photo) entry.photo = old.photo;
   }
   savePersons([entry], status).then(() => {
@@ -334,7 +341,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v009.json";
+  a.download = "ortschronik-stammbaum-v010.json";
   a.click();
 });
 
@@ -361,7 +368,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v009.ged";
+  a.download = "ortschronik-v010.ged";
   a.click();
 });
 
@@ -387,8 +394,8 @@ async function reload() {
     rows.push(...part);
     if (part.length < 1000) break;
   }
-  state.persons = rows.filter(r => r.status === "approved").map(r => r.data);
-  state.pendingQueue = rows.filter(r => r.status === "pending").map(r => r.data);
+  state.persons = rows.filter(r => r.status === "approved").map(r => ({ ...r.data, createdBy: r.created_by }));
+  state.pendingQueue = rows.filter(r => r.status === "pending").map(r => ({ ...r.data, createdBy: r.created_by }));
   if (role === "Admin") members = check(await db.from("members").select("*").order("name"));
   if (!state.persons.some(p => p.id === selectedId)) selectedId = state.persons[0]?.id || null;
   render();
@@ -396,8 +403,12 @@ async function reload() {
 
 function savePersons(list, status) {
   return run(async () => {
-    const rows = list.map(p => ({ id: p.id, data: p, status, created_by: me.id }));
-    check(role === "Admin" ? await db.from("persons").upsert(rows) : await db.from("persons").insert(rows));
+    const rows = list.map(p => ({ id: p.id, data: p, status, created_by: p.createdBy || me.id }));
+    if (role === "Admin") check(await db.from("persons").upsert(rows));
+    else if (list[0].createdBy) {
+      const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v010 fehlt).");
+    } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
 }
@@ -514,3 +525,19 @@ $("photoInput").addEventListener("change", async e => {
     newPhoto = c.toDataURL("image/jpeg", 0.7);
   } catch { alert("Dieses Bild kann nicht gelesen werden."); e.target.value = ""; }
 });
+
+// Eigene, noch nicht freigegebene (oder als Admin alle offenen) Einträge korrigieren
+document.getElementById("tabContent").addEventListener("click", e => {
+  const b = e.target.closest("[data-fix]");
+  if (b) openPersonDialog(state.pendingQueue[b.dataset.fix]);
+});
+const renderSideOriginal = renderSidePanel;
+renderSidePanel = function () {
+  renderSideOriginal();
+  if (activeTab !== "queue") return;
+  const box = document.getElementById("tabContent");
+  state.pendingQueue.forEach((p, i) => {
+    if (role !== "Admin" && p.createdBy !== me?.id) return;
+    box.insertAdjacentHTML("beforeend", `<button class="btn" type="button" data-fix="${i}">Korrigieren: ${escapeHtml(p.name)}</button> `);
+  });
+};

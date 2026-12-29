@@ -38,3 +38,9 @@ create policy p_delete on public.persons for delete to authenticated using (is_a
 
 -- NACH deiner eigenen Registrierung in der App (E-Mail anpassen, einzeln ausführen):
 -- update public.members set role = 'admin', approved = true where email = 'DEINE@EMAIL.AT';
+
+-- Ab v010: Mitglieder korrigieren eigene Einträge (danach neue Freigabe)
+drop policy if exists p_update_own on public.persons;
+create policy p_update_own on public.persons for update to authenticated
+  using (is_member() and created_by = auth.uid())
+  with check (is_member() and created_by = auth.uid() and status = 'pending');

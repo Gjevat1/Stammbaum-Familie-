@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ortschronik & Stammbaum (bis 2.000 Einwohner · 300 Jahre)</title>
-  <link rel="stylesheet" href="styles.css?v=009" />
+  <link rel="stylesheet" href="styles.css?v=010" />
   <style>
     @media (max-width: 900px) {
       body { padding-bottom: 70px; }
@@ -20,7 +20,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">v009</span>
+      <span class="brand-badge">v010</span>
       <div>
         <h1>Ortschronik &amp; Stammbaum</h1>
         <p class="subtitle">Gemeinschafts-Web-App · bis 2.000 Einwohner · 1726–2026</p>
@@ -94,6 +94,7 @@
           <input name="deathYear" type="number" min="1650" max="2026" placeholder="1918" />
         </label>
       </div>
+      <label>Genaues Geburtsdatum (wenn bekannt) <input name="birthDate" type="date" min="1650-01-01" max="2026-12-31" /></label>
       <label>Stamm / Linie
         <input name="clan" placeholder="z. B. Stamm Gruber" />
       </label>
@@ -139,7 +140,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=009"></script>
-  <script src="app.js?v=009"></script>
+  <script src="config.js?v=010"></script>
+  <script src="app.js?v=010"></script>
 </body>
 </html>
