@@ -70,6 +70,28 @@ Angemeldet. Der Administrator muss dich noch freischalten, lade dann die Seite n
 Kinder:|Fëmijët:|Children:|Çocuklar:|Djeca:
 Geschwister:|Vëllezër/motra:|Siblings:|Kardeşler:|Braća i sestre:
 + Bruder/Schwester|+ Vëlla/Motër|+ Sibling|+ Kardeş|+ Brat/Sestra
+Geschlecht|Gjinia|Gender|Cinsiyet|Spol
+männlich|mashkull|male|erkek|muško
+weiblich|femër|female|kadın|žensko
+Vater|Babai|Father|Baba|Otac
+Mutter|Nëna|Mother|Anne|Majka
+Sohn|Djali|Son|Oğul|Sin
+Tochter|Vajza|Daughter|Kız|Kći
+Kind|Fëmija|Child|Çocuk|Dijete
+Bruder|Vëllai|Brother|Erkek kardeş|Brat
+Schwester|Motra|Sister|Kız kardeş|Sestra
+Bruder/Schwester|Vëlla/Motër|Sibling|Kardeş|Brat/Sestra
+Partner/in|Partneri|Partner|Eş|Partner
+Großvater|Gjyshi|Grandfather|Dede|Djed
+Großmutter|Gjyshja|Grandmother|Nine|Baka
+Enkel|Nipi|Grandson|Torun|Unuk
+Enkelin|Mbesa|Granddaughter|Torun|Unuka
+Onkel|Axha/Daja|Uncle|Amca/Dayı|Stric/Ujak
+Tante|Halla/Tezja|Aunt|Hala/Teyze|Teta
+Neffe|Nipi|Nephew|Yeğen|Nećak
+Nichte|Mbesa|Niece|Yeğen|Nećakinja
+Cousin|Kushëriri|Cousin|Kuzen|Bratić
+Cousine|Kushërira|Cousin|Kuzen|Sestrična
 `.trim().split("\n").map(r => r.split("|"));
 
 let lang = "de";
@@ -77,6 +99,7 @@ try { lang = localStorage.getItem("lang") || "de"; } catch {}
 const tr = s => { const row = WORDS.find(w => w[0] === s); return row ? row[LANGS.indexOf(lang)] || s : s; };
 
 function translate(root = document.body) {
+  if (!root) return;
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walk.currentNode; n; n = walk.nextNode()) {
     if (n.nodeType !== 3 || n.parentElement.closest("textarea,script,style,.person-card,h3")) continue;

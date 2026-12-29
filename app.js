@@ -37,6 +37,10 @@ function computePositions(persons) {
     if (q === p.id || isAncestor(p.id, q) || isAncestor(q, p.id)) linkProblems.push(`${name(p.id)} / ${name(q)}: Partner und zugleich Eltern/Kind`);
     else group.set(root(p.id), root(q));
   });
+  persons.forEach(p => {
+    const q = p.siblingId;
+    if (byId.has(q) && !isAncestor(p.id, q) && !isAncestor(q, p.id)) group.set(root(p.id), root(q));
+  });
   parentPairs.forEach(([par, kid]) => {
     const a = root(par), c = root(kid);
     if (reaches(c, a)) linkProblems.push(`${name(par)} ist als Elternteil von ${name(kid)} eingetragen`);
@@ -68,7 +72,8 @@ function computePositions(persons) {
       const w = unit.map(wish).filter(x => x !== null);
       units.push({ unit, x: w.length ? w.reduce((a, b) => a + b) / w.length : null });
     });
-    units.sort((a, b) => (a.x ?? 1e9) - (b.x ?? 1e9));
+    const year = u => Math.min(...u.unit.map(q => q.birthYear || 9999));
+    units.sort((a, b) => (a.x ?? 1e9) - (b.x ?? 1e9) || year(a) - year(b));
     let next = 60;
     units.forEach(({ unit, x }) => {
       let at = Math.max(next, x === null ? next : x - (unit.length - 1) * 125);
@@ -249,6 +254,7 @@ function fillRelationSelects(currentId) {
 }
 
 let pendingLink = null;
+let pendingSibling = null;
 let newPhoto = null;
 
 // Nur selbst erzeugte, kleine JPEG-Bilder anzeigen.
@@ -258,13 +264,10 @@ function photoTag(p, size) {
 }
 
 function addRelative(p, type) {
-  if (type === "sibling" && !p.fatherId && !p.motherId) {
-    alert(`Geschwister werden über die Eltern verbunden. Trage zuerst den Vater von ${p.name} ein. Ist sein Name unbekannt, schreib: Vater von ${p.name}.`);
-    type = "father";
-  }
   openPersonDialog(null);
   const f = document.getElementById("personForm");
   f.clan.value = p.clan || "";
+  if (type === "sibling") { if (!p.fatherId && !p.motherId) pendingSibling = p.id; }
   if (type === "sibling") { f.fatherId.value = p.fatherId || ""; f.motherId.value = p.motherId || ""; }
   else if (type === "childOfFather") { f.fatherId.value = p.id; f.motherId.value = p.spouseId || ""; }
   else if (type === "childOfMother") { f.motherId.value = p.id; f.fatherId.value = p.spouseId || ""; }
@@ -284,6 +287,7 @@ async function applyLink(p) {
 
 function openPersonDialog(person = null) {
   pendingLink = null;
+  pendingSibling = null;
   editingId = person ? person.id : null;
   fillRelationSelects(editingId);
   const f = document.getElementById("personForm");
@@ -292,6 +296,7 @@ function openPersonDialog(person = null) {
   f.houseName.value = person?.houseName || "";
   f.birthYear.value = person?.birthYear || "";
   f.birthDate.value = person?.birthDate || "";
+  f.gender.value = person?.gender || "";
   f.deathYear.value = person?.deathYear || "";
   f.clan.value = person?.clan || "";
   f.fatherId.value = person?.fatherId || "";
@@ -328,6 +333,8 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
     living: f.living.checked
   };
   if (pendingLink) entry.link = pendingLink;
+  entry.gender = f.gender.value || null;
+  entry.siblingId = pendingSibling || old?.siblingId || null;
   const status = role === "Admin" ? "approved" : "pending";
   if (status === "pending") activeTab = "queue"; else { selectedId = pendingLink ? pendingLink.id : entry.id; activeTab = "details"; }
   document.getElementById("personDialog").close();
@@ -371,7 +378,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v015.json";
+  a.download = "ortschronik-stammbaum-v016.json";
   a.click();
 });
 
@@ -398,7 +405,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v015.ged";
+  a.download = "ortschronik-v016.ged";
   a.click();
 });
 
@@ -437,7 +444,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v015 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v016 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -447,7 +454,7 @@ function deletePerson(p) {
   if (!confirm(p.name + " wirklich löschen?")) return;
   run(async () => {
     for (const x of [...state.persons, ...state.pendingQueue]) {
-      const keys = ["fatherId", "motherId", "spouseId"].filter(k => x[k] === p.id);
+      const keys = ["fatherId", "motherId", "spouseId", "siblingId"].filter(k => x[k] === p.id);
       if (!keys.length) continue;
       keys.forEach(k => x[k] = null);
       check(await db.from("persons").update({ data: x }).eq("id", x.id));
@@ -666,7 +673,7 @@ function mergePlan(persons) {
     });
   });
   const keepers = list.filter(p => !replace.has(p.id));
-  keepers.forEach(p => ["fatherId", "motherId", "spouseId"].forEach(k => {
+  keepers.forEach(p => ["fatherId", "motherId", "spouseId", "siblingId"].forEach(k => {
     if (replace.has(p[k])) p[k] = replace.get(p[k]);
     if (p[k] === p.id) p[k] = null;
   }));
@@ -713,4 +720,69 @@ renderSidePanel = function () {
   card?.insertAdjacentHTML("beforeend", `<p><strong>Geschwister:</strong> ${siblings.map(s =>
     `<button class="btn" type="button" data-go="${escapeHtml(s.id)}">${escapeHtml(displayName(s))}</button>`).join(" ") || "—"}</p>`);
 };
+render();
+
+// ---------- Verwandtschaft bezogen auf die ausgewählte Person ----------
+const parentsOf = p => state.persons.filter(x => x.id === p.fatherId || x.id === p.motherId);
+const childrenOf = p => state.persons.filter(x => x.fatherId === p.id || x.motherId === p.id);
+function siblingsOf(p) {
+  const found = new Set([p]);
+  for (const a of found) state.persons.forEach(x => {
+    if (a.siblingId === x.id || x.siblingId === a.id) found.add(x);
+  });
+  state.persons.forEach(x => {
+    if ((p.fatherId && x.fatherId === p.fatherId) || (p.motherId && x.motherId === p.motherId)) found.add(x);
+  });
+  found.delete(p);
+  return [...found];
+}
+function relation(q, p) {
+  if (q === p) return "";
+  const g = q.gender || (state.persons.some(x => x.fatherId === q.id) ? "m" : state.persons.some(x => x.motherId === q.id) ? "f" : "");
+  const word = (m, f, n) => g === "m" ? m : g === "f" ? f : n;
+  const parents = parentsOf(p), uncles = parents.flatMap(siblingsOf), siblings = siblingsOf(p);
+  if (q.id === p.fatherId) return "Vater";
+  if (q.id === p.motherId) return "Mutter";
+  if (childrenOf(p).includes(q)) return word("Sohn", "Tochter", "Kind");
+  if (q.id === p.spouseId || q.spouseId === p.id) return "Partner/in";
+  if (siblings.includes(q)) return word("Bruder", "Schwester", "Bruder/Schwester");
+  if (parents.flatMap(parentsOf).includes(q)) return word("Großvater", "Großmutter", "Großelternteil");
+  if (childrenOf(p).flatMap(childrenOf).includes(q)) return word("Enkel", "Enkelin", "Enkelkind");
+  if (uncles.some(u => u === q || u.spouseId === q.id || q.spouseId === u.id)) return word("Onkel", "Tante", "Onkel/Tante");
+  if (siblings.flatMap(childrenOf).includes(q)) return word("Neffe", "Nichte", "Neffe/Nichte");
+  if (uncles.flatMap(childrenOf).includes(q)) return word("Cousin", "Cousine", "Cousin/Cousine");
+  return "";
+}
+const renderBeforeLabels = render;
+render = function () {
+  renderBeforeLabels();
+  const selected = state.persons.find(x => x.id === selectedId);
+  const cards = document.querySelectorAll(".person-card");
+  const list = filteredPersons();
+  cards.forEach((card, i) => {
+    const label = selected && list[i] ? relation(list[i], selected) : "";
+    if (label) card.insertAdjacentHTML("beforeend",
+      `<div style="clear:both;font-weight:700;color:#2f5d46">${typeof tr === "function" ? tr(label) : label}</div>`);
+  });
+};
+// Eltern, die nicht älter als das Kind sind: mit einem Tipp zu Geschwistern machen
+const wrongParents = () => state.persons.flatMap(kid => ["fatherId", "motherId"].map(key => {
+  const par = state.persons.find(x => x.id === kid[key]);
+  return par?.birthYear && kid.birthYear && par.birthYear > kid.birthYear - 12 ? { kid, par, key } : null;
+}).filter(Boolean));
+const sideBeforeAge = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeAge();
+  if (activeTab !== "details" || role !== "Admin") return;
+  const box = document.getElementById("tabContent");
+  wrongParents().forEach(({ kid, par, key }) => {
+    box.insertAdjacentHTML("afterbegin", `<div class="card-box"><strong>${escapeHtml(par.name)}</strong> (${par.birthYear}) ist als Elternteil von <strong>${escapeHtml(kid.name)}</strong> (${kid.birthYear}) eingetragen.<br><button class="btn btn-primary" type="button">Sie sind Geschwister</button></div>`);
+    box.firstElementChild.querySelector("button").addEventListener("click", () => run(async () => {
+      kid[key] = null;
+      par.siblingId = kid.id;
+      for (const p of [kid, par]) check(await db.from("persons").update({ data: p }).eq("id", p.id));
+    }));
+  });
+};
+document.querySelectorAll(".langSelect").forEach(s => s.addEventListener("change", () => setTimeout(render)));
 render();

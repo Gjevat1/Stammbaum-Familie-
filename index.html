@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ortschronik & Stammbaum (bis 2.000 Einwohner · 300 Jahre)</title>
-  <link rel="stylesheet" href="styles.css?v=015" />
+  <link rel="stylesheet" href="styles.css?v=016" />
   <style>
     @media (max-width: 900px) {
       body { padding-bottom: 70px; }
@@ -20,7 +20,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">v015</span>
+      <span class="brand-badge">v016</span>
       <div>
         <h1>Ortschronik &amp; Stammbaum</h1>
         <p class="subtitle">Gemeinschafts-Web-App · bis 2.000 Einwohner · 1726–2026</p>
@@ -88,7 +88,8 @@
         <input name="houseName" placeholder="z. B. Obermüller, vlg. Sepp" />
       </label>
       <div class="two-col">
-        <label>Geburtsjahr
+        <label>Geschlecht <select name="gender" class="select"><option value="">— Keine Auswahl —</option><option value="m">männlich</option><option value="f">weiblich</option></select></label>
+      <label>Geburtsjahr
           <input name="birthYear" type="number" min="1650" max="2026" placeholder="1845" />
         </label>
         <label>Sterbejahr
@@ -148,8 +149,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=015"></script>
-  <script src="app.js?v=015"></script>
-  <script src="i18n.js?v=015"></script>
+  <script src="config.js?v=016"></script>
+  <script src="app.js?v=016"></script>
+  <script src="i18n.js?v=016"></script>
 </body>
 </html>
