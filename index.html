@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ortschronik & Stammbaum (bis 2.000 Einwohner · 300 Jahre)</title>
-  <link rel="stylesheet" href="styles.css?v=010" />
+  <link rel="stylesheet" href="styles.css?v=011" />
   <style>
     @media (max-width: 900px) {
       body { padding-bottom: 70px; }
@@ -20,7 +20,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">v010</span>
+      <span class="brand-badge">v011</span>
       <div>
         <h1>Ortschronik &amp; Stammbaum</h1>
         <p class="subtitle">Gemeinschafts-Web-App · bis 2.000 Einwohner · 1726–2026</p>
@@ -28,6 +28,7 @@
     </div>
     <div class="role-box">
       <span id="roleBadge" class="role-pill">Rolle: –</span>
+      <select class="select langSelect" aria-label="Sprache"><option value="de">Deutsch</option><option value="sq">Shqip</option><option value="en">English</option><option value="tr">Türkçe</option><option value="hr">Hrvatski</option></select>
       <button id="btnLogout" class="btn btn-ghost" type="button">Abmelden</button>
     </div>
   </header>
@@ -127,12 +128,16 @@
     <form id="loginForm" class="dialog form-grid">
       <h2>Ortschronik &amp; Stammbaum</h2>
       <p class="muted">Nur für freigeschaltete Verwandte.</p>
+      <label>Sprache <select class="select langSelect" aria-label="Sprache"><option value="de">Deutsch</option><option value="sq">Shqip</option><option value="en">English</option><option value="tr">Türkçe</option><option value="hr">Hrvatski</option></select></label>
       <h3 id="loginTitle">Anmelden</h3>
       <label>E-Mail <input id="loginEmail" type="email" required autocomplete="email" /></label>
       <label>Passwort (mind. 6 Zeichen) <input id="loginPass" type="password" required minlength="6" autocomplete="current-password" /></label>
       <label data-register hidden>Passwort wiederholen <input id="loginPass2" type="password" autocomplete="new-password" /></label>
       <label class="checkbox-row"><input id="showPass" type="checkbox" /> <span>Passwort anzeigen</span></label>
       <label data-register hidden>Vor- und Nachname <input id="loginName" autocomplete="name" /></label>
+      <label data-register hidden>Land <input id="regCountry" autocomplete="country-name" /></label>
+      <label data-register hidden>Stadt <input id="regCity" /></label>
+      <label data-register hidden>Ortschaft <input id="regVillage" /></label>
       <button id="btnAuth" class="btn btn-primary" type="submit">Anmelden</button>
       <button id="btnMode" class="btn" type="button">Noch kein Konto? Registrieren</button>
       <p id="loginMsg" class="muted" role="status"></p>
@@ -140,7 +145,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="config.js?v=010"></script>
-  <script src="app.js?v=010"></script>
+  <script src="config.js?v=011"></script>
+  <script src="app.js?v=011"></script>
+  <script src="i18n.js?v=011"></script>
 </body>
 </html>

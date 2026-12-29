@@ -44,3 +44,16 @@ drop policy if exists p_update_own on public.persons;
 create policy p_update_own on public.persons for update to authenticated
   using (is_member() and created_by = auth.uid())
   with check (is_member() and created_by = auth.uid() and status = 'pending');
+
+-- Ab v011
+alter table public.members add column if not exists country text, add column if not exists city text,
+  add column if not exists village text, add column if not exists lang text;
+create or replace function public.new_member() returns trigger language plpgsql security definer set search_path = public as
+$$ begin
+  insert into members(user_id, email, name, country, city, village, lang)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'name', new.email),
+    new.raw_user_meta_data->>'country', new.raw_user_meta_data->>'city',
+    new.raw_user_meta_data->>'village', new.raw_user_meta_data->>'lang')
+  on conflict (user_id) do nothing;
+  return new;
+end $$;

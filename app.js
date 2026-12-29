@@ -341,7 +341,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v010.json";
+  a.download = "ortschronik-stammbaum-v011.json";
   a.click();
 });
 
@@ -368,7 +368,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v010.ged";
+  a.download = "ortschronik-v011.ged";
   a.click();
 });
 
@@ -407,7 +407,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v010 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v011 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -439,6 +439,7 @@ window.rejectQueue = idx => {
 function renderMembers(box) {
   box.innerHTML = members.map((m, i) => `<div class="card-box">
     <strong>${escapeHtml(m.name)}</strong><div class="muted">${escapeHtml(m.email)}</div>
+    <div class="muted">${escapeHtml([m.country, m.city, m.village].filter(Boolean).join(" / "))}</div>
     ${m.role === "admin" ? "<div class=\"muted\">Administrator</div>" :
       `<button class="btn btn-sm" onclick="toggleMember(${i})">${m.approved ? "Sperren" : "Freischalten"}</button>`}
   </div>`).join("");
@@ -450,6 +451,7 @@ async function enter() {
   const { data } = await db.auth.getSession();
   if (!data.session) return false;
   me = data.session.user;
+  if (me.user_metadata?.lang) setLang(me.user_metadata.lang);
   const m = check(await db.from("members").select("*").eq("user_id", me.id).maybeSingle());
   if (!m) { msg("Konto vorhanden, aber noch nicht in der Mitgliederliste. Der Administrator muss den SQL-Befehl ausführen."); return true; }
   if (!m.approved) { msg("Angemeldet. Der Administrator muss dich noch freischalten, lade dann die Seite neu."); return true; }
@@ -464,7 +466,7 @@ let registering = false;
 function setMode(register) {
   registering = register;
   document.querySelectorAll("[data-register]").forEach(el => el.hidden = !register);
-  $("loginPass2").required = $("loginName").required = register;
+  ["loginPass2","loginName","regCountry","regCity","regVillage"].forEach(id => $(id).required = register);
   $("loginPass").autocomplete = register ? "new-password" : "current-password";
   $("loginTitle").textContent = register ? "Neu registrieren" : "Anmelden";
   $("btnAuth").textContent = register ? "Konto erstellen" : "Anmelden";
@@ -489,7 +491,7 @@ async function auth() {
   msg("Bitte warten …");
   try {
     const result = check(registering
-      ? await db.auth.signUp({ email, password, options: { data: { name } } })
+      ? await db.auth.signUp({ email, password, options: { data: { name, lang, country: $("regCountry").value.trim(), city: $("regCity").value.trim(), village: $("regVillage").value.trim() } } })
       : await db.auth.signInWithPassword({ email, password }));
     if (registering && result.user?.identities?.length === 0) msg("Für diese E-Mail gibt es schon ein Konto.");
     else if (!await enter()) msg("Konto angelegt, aber noch nicht aktiv: Die E-Mail muss erst bestätigt werden. Schau in dein Postfach.");
