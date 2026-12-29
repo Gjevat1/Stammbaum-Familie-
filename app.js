@@ -334,7 +334,7 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
   };
   if (pendingLink) entry.link = pendingLink;
   entry.gender = f.gender.value || null;
-  entry.siblingId = pendingSibling || old?.siblingId || null;
+  entry.siblingId = pendingSibling || [...state.persons, ...state.pendingQueue].find(x => x.id === editingId)?.siblingId || null;
   const status = role === "Admin" ? "approved" : "pending";
   if (status === "pending") activeTab = "queue"; else { selectedId = pendingLink ? pendingLink.id : entry.id; activeTab = "details"; }
   document.getElementById("personDialog").close();
@@ -378,7 +378,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v017.json";
+  a.download = "ortschronik-stammbaum-v018.json";
   a.click();
 });
 
@@ -405,7 +405,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v017.ged";
+  a.download = "ortschronik-v018.ged";
   a.click();
 });
 
@@ -444,7 +444,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v017 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v018 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
