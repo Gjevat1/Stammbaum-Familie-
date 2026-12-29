@@ -62,7 +62,7 @@ function filteredPersons() {
   const q = document.getElementById("searchInput").value.trim().toLowerCase();
   const range = document.getElementById("centuryFilter").value;
   return state.persons.filter(p => {
-    const matchesQ = !q || (privacyMode && p.living ? [p.clan] : [p.name, p.houseName, p.clan, p.birthYear, p.notes])
+    const matchesQ = !q || (privacyMode && p.living ? [p.clan] : [p.name, p.houseName, p.clan, p.birthYear, p.notes, p.country, p.city, p.village])
       .filter(Boolean).some(v => String(v).toLowerCase().includes(q));
     let matchesRange = true;
     if (range !== "all" && p.birthYear) {
@@ -295,6 +295,9 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
     motherId: f.motherId.value || null,
     spouseId: f.spouseId.value || null,
     notes: f.notes.value.trim(),
+    country: f.country.value.trim(),
+    city: f.city.value.trim(),
+    village: f.village.value.trim(),
     living: f.living.checked
   };
   if (pendingLink) entry.link = pendingLink;
@@ -341,7 +344,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v011.json";
+  a.download = "ortschronik-stammbaum-v012.json";
   a.click();
 });
 
@@ -368,7 +371,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v011.ged";
+  a.download = "ortschronik-v012.ged";
   a.click();
 });
 
@@ -407,7 +410,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v011 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v012 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -543,3 +546,61 @@ renderSidePanel = function () {
     box.insertAdjacentHTML("beforeend", `<button class="btn" type="button" data-fix="${i}">Korrigieren: ${escapeHtml(p.name)}</button> `);
   });
 };
+
+// Ausgewählte Person in die Bildmitte holen, Kinder anzeigen, Ortssuche nach Familien
+let centered = null;
+const renderBase = render;
+render = function () {
+  renderBase();
+  const card = document.querySelector(".person-card.selected");
+  if (!card || centered === selectedId) return;
+  centered = selectedId;
+  const view = document.getElementById("viewport");
+  pan.x = view.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2) * zoom;
+  pan.y = view.clientHeight / 2 - (card.offsetTop + card.offsetHeight / 2) * zoom;
+  document.getElementById("world").style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
+};
+
+const PLACE = ["country", "city", "village"];
+const familyOf = p => p.clan || p.name.trim().split(/\s+/).pop();
+const sideBase = renderSidePanel;
+renderSidePanel = function () {
+  sideBase();
+  const box = document.getElementById("tabContent");
+  const person = (p, label) => `<button class="btn" type="button" data-go="${escapeHtml(p.id)}">${escapeHtml(label || displayName(p))}</button> `;
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  if (activeTab === "clans" && q) {
+    const hits = state.persons.filter(p => PLACE.some(k => (p[k] || "").toLowerCase().includes(q)));
+    if (!hits.length) return;
+    const families = [...new Set(hits.map(familyOf))].sort();
+    box.innerHTML = families.map(f => `<div class="card-box"><strong>${escapeHtml(f)}</strong><br>${
+      hits.filter(p => familyOf(p) === f).map(p => person(p)).join("")}</div>`).join("");
+  }
+  if (activeTab !== "details") return;
+  const p = state.persons.find(x => x.id === selectedId);
+  if (!p) return;
+  const kids = state.persons.filter(x => x.fatherId === p.id || x.motherId === p.id);
+  const place = [p.country, p.city, p.village].filter(Boolean).join(" / ");
+  box.querySelector(".card-box").insertAdjacentHTML("beforeend",
+    `${place ? `<p>${escapeHtml(place)}</p>` : ""}<p><strong>Kinder:</strong> ${kids.map(k => person(k)).join("") || "—"}</p>`);
+};
+document.getElementById("tabContent").addEventListener("click", e => {
+  const b = e.target.closest("[data-go]");
+  if (!b) return;
+  selectedId = b.dataset.go; activeTab = "details"; render();
+  document.getElementById("viewport").scrollIntoView({ behavior: "smooth" });
+});
+
+// Ortsfelder: beim Bearbeiten laden, bei neuen Personen aus dem eigenen Profil vorschlagen
+const openBase = openPersonDialog;
+openPersonDialog = function (p = null) {
+  openBase(p);
+  const f = document.getElementById("personForm");
+  PLACE.forEach(k => f[k].value = (p ? p[k] : me?.user_metadata?.[k]) || "");
+};
+document.getElementById("searchInput").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  if (q.length > 2 && state.persons.some(p => PLACE.some(k => (p[k] || "").toLowerCase().includes(q)))) {
+    activeTab = "clans"; renderSidePanel();
+  }
+});
