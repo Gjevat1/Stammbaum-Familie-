@@ -16,19 +16,40 @@ function displayName(p) {
   return p.name;
 }
 
+let linkProblems = [];
 function computePositions(persons) {
   const byId = new Map(persons.map(p => [p.id, p]));
   const gen = new Map(persons.map(p => [p.id, 0]));
-  // Kinder eine Reihe unter die Eltern, Partner in dieselbe Reihe.
-  for (let round = 0; round < 40; round++) {
-    let changed = false;
-    const lift = (id, g) => { if (gen.get(id) < g) { gen.set(id, g); changed = true; } };
-    persons.forEach(p => {
-      [p.fatherId, p.motherId].forEach(pid => { if (byId.has(pid)) lift(p.id, gen.get(pid) + 1); });
-      if (byId.has(p.spouseId)) { lift(p.id, gen.get(p.spouseId)); lift(p.spouseId, gen.get(p.id)); }
-    });
-    if (!changed) break;
-  }
+  // Partner bilden eine Gruppe; widersprüchliche Verknüpfungen werden übersprungen und gemeldet.
+  linkProblems = [];
+  const name = id => byId.get(id).name;
+  const group = new Map(persons.map(p => [p.id, p.id]));
+  const root = id => group.get(id) === id ? id : root(group.get(id));
+  const below = new Map(); // Gruppe -> Gruppen der Kinder
+  const reaches = (from, to, seen = new Set()) => from === to ||
+    [...(below.get(from) || [])].some(n => !seen.has(n) && seen.add(n) && reaches(n, to, seen));
+  const parentPairs = persons.flatMap(p => [p.fatherId, p.motherId].filter(id => byId.has(id)).map(id => [id, p.id]));
+  const isAncestor = (x, y, seen = new Set()) => parentPairs.some(([par, kid]) =>
+    kid === y && !seen.has(par) && seen.add(par) && (par === x || isAncestor(x, par, seen)));
+  persons.forEach(p => {
+    const q = p.spouseId;
+    if (!byId.has(q)) return;
+    if (q === p.id || isAncestor(p.id, q) || isAncestor(q, p.id)) linkProblems.push(`${name(p.id)} / ${name(q)}: Partner und zugleich Eltern/Kind`);
+    else group.set(root(p.id), root(q));
+  });
+  parentPairs.forEach(([par, kid]) => {
+    const a = root(par), c = root(kid);
+    if (reaches(c, a)) linkProblems.push(`${name(par)} ist als Elternteil von ${name(kid)} eingetragen`);
+    else (below.get(a) || below.set(a, new Set()).get(a)).add(c);
+  });
+  const depth = new Map();
+  const push = (g, d) => {
+    if ((depth.get(g) ?? -1) >= d) return;
+    depth.set(g, d);
+    (below.get(g) || []).forEach(n => push(n, d + 1));
+  };
+  persons.forEach(p => push(root(p.id), 0));
+  persons.forEach(p => gen.set(p.id, depth.get(root(p.id))));
   const rows = [];
   persons.forEach(p => (rows[gen.get(p.id)] ||= []).push(p));
   const pos = new Map();
@@ -344,7 +365,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v012.json";
+  a.download = "ortschronik-stammbaum-v013.json";
   a.click();
 });
 
@@ -371,7 +392,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v012.ged";
+  a.download = "ortschronik-v013.ged";
   a.click();
 });
 
@@ -410,7 +431,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v012 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v013 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -604,3 +625,12 @@ document.getElementById("searchInput").addEventListener("input", e => {
     activeTab = "clans"; renderSidePanel();
   }
 });
+
+// Widersprüche in den Details anzeigen
+const sideBeforeCheck = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeCheck();
+  if (activeTab !== "details" || !linkProblems.length || role !== "Admin") return;
+  document.getElementById("tabContent").insertAdjacentHTML("afterbegin",
+    `<div class="card-box" style="border-color:#9a5b13"><strong>Bitte prüfen (Bearbeiten):</strong><br>${linkProblems.map(escapeHtml).join("<br>")}</div>`);
+};
