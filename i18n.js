@@ -102,6 +102,13 @@ Wohnort:|Vendbanimi:|Residence:|İkamet:|Prebivalište:
 Kommentare|Komente|Comments|Yorumlar|Komentari
 Kommentar speichern|Ruaj komentin|Save comment|Yorumu kaydet|Spremi komentar
 Geburtsdatum unbekannt? Schreib hier, was du darüber weißt.|Data e lindjes e panjohur? Shkruaj këtu çka di.|Birth date unknown? Write what you know.|Doğum tarihi bilinmiyor mu? Bildiklerinizi yazın.|Datum rođenja nepoznat? Napišite što znate.
+Halbbruder|Gjysmëvëlla|Half-brother|Üvey erkek kardeş|Polubrat
+Halbschwester|Gjysmëmotër|Half-sister|Üvey kız kardeş|Polusestra
+Halbgeschwister|Gjysmëvëlla/motër|Half-sibling|Üvey kardeş|Polubrat/sestra
+Alle Partner:|Të gjithë partnerët:|All partners:|Tüm eşler:|Svi partneri:
+Davon Halbgeschwister:|Gjysmëvëllezër/motra:|Half-siblings:|Üvey kardeşler:|Polubraća i sestre:
++ Todesjahr eintragen|+ Shto vitin e vdekjes|+ Add death year|+ Ölüm yılı ekle|+ Dodaj godinu smrti
+Todesjahr entfernen|Hiq vitin e vdekjes|Remove death year|Ölüm yılını kaldır|Ukloni godinu smrti
 `.trim().split("\n").map(r => r.split("|"));
 
 let lang = "de";

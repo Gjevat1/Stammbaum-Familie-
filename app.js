@@ -17,6 +17,7 @@ function displayName(p) {
 }
 
 let linkProblems = [];
+const lifeText = p => `${p.birthYear || "?"}${p.living ? " – lebt" : p.deathYear ? " – " + p.deathYear : ""}`;
 function computePositions(persons) {
   const byId = new Map(persons.map(p => [p.id, p]));
   const gen = new Map(persons.map(p => [p.id, 0]));
@@ -68,6 +69,8 @@ function computePositions(persons) {
     row.forEach(p => {
       if (placed.has(p.id)) return;
       const unit = [p, ...row.filter(q => q.id !== p.id && !placed.has(q.id) && (q.id === p.spouseId || q.spouseId === p.id))];
+      // Bei mehreren Partnern steht die gemeinsame Person in der Mitte.
+      if (unit.length > 2) unit.splice(1, 0, unit.shift());
       unit.forEach(q => placed.add(q.id));
       const w = unit.map(wish).filter(x => x !== null);
       units.push({ unit, x: w.length ? w.reduce((a, b) => a + b) / w.length : null });
@@ -141,7 +144,7 @@ function render() {
     card.className = "person-card" + (p.id === selectedId ? " selected" : "");
     card.style.left = pt.x + "px";
     card.style.top = pt.y + "px";
-    const years = `${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}`;
+    const years = lifeText(p);
     card.innerHTML = `
       ${photoTag(p, 40)}<div class="person-name">${escapeHtml(displayName(p))}</div>
       <div class="person-meta">${escapeHtml(years)} · ${escapeHtml(p.clan || "Ohne Stamm")}</div>
@@ -186,7 +189,7 @@ function renderSidePanel() {
         <h3 style="margin:0 0 6px;">${escapeHtml(displayName(p))}</h3>
         <div class="muted">${escapeHtml(privacyMode && p.living ? "geschützt" : p.houseName || "Kein Hausname")} · ${escapeHtml(p.clan || "Kein Stamm")}</div>
         <p style="margin:8px 0;clear:both;"><strong>Geboren:</strong> ${p.birthDate && !(privacyMode && p.living) ? escapeHtml(p.birthDate.split("-").reverse().join(".")) : (p.birthYear || "?")}</p>
-        <p style="margin:8px 0;"><strong>Lebensdaten:</strong> ${p.birthYear || "?"} – ${p.living ? "lebt" : (p.deathYear || "?")}</p>
+        <p style="margin:8px 0;"><strong>Lebensdaten:</strong> ${lifeText(p)}</p>
         <p style="margin:4px 0;"><strong>Vater:</strong> ${escapeHtml(nameOf(p.fatherId))}</p>
         <p style="margin:4px 0;"><strong>Mutter:</strong> ${escapeHtml(nameOf(p.motherId))}</p>
         <p style="margin:4px 0;"><strong>Partner:</strong> ${escapeHtml(nameOf(p.spouseId))}</p>
@@ -195,7 +198,7 @@ function renderSidePanel() {
       <div class="relatives">
         ${p.fatherId ? "" : `<button class="btn" type="button" data-add="father">+ Vater</button>`}
         ${p.motherId ? "" : `<button class="btn" type="button" data-add="mother">+ Mutter</button>`}
-        ${p.spouseId ? "" : `<button class="btn" type="button" data-add="partner">+ Partner/in</button>`}
+        <button class="btn" type="button" data-add="partner">+ Partner/in</button>
         <button class="btn" type="button" data-add="sibling">+ Bruder/Schwester</button>
         <button class="btn" type="button" data-add="childOfFather">+ Kind (als Vater)</button>
         <button class="btn" type="button" data-add="childOfMother">+ Kind (als Mutter)</button>
@@ -380,7 +383,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v020.json";
+  a.download = "ortschronik-stammbaum-v021.json";
   a.click();
 });
 
@@ -407,7 +410,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v020.ged";
+  a.download = "ortschronik-v021.ged";
   a.click();
 });
 
@@ -447,7 +450,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status: list[0].id === myRow?.person_id ? "approved" : status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v020 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v021 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -909,7 +912,7 @@ renderSidePanel = function () {
   const list = document.getElementById("commentList");
   const show = async () => {
     const { data, error } = await db.from("comments").select("*").eq("person_id", p.id).order("created_at");
-    if (error) { list.textContent = "Kommentare sind noch nicht eingerichtet (SQL für v020)."; return; }
+    if (error) { list.textContent = "Kommentare sind noch nicht eingerichtet (SQL für v021)."; return; }
     list.innerHTML = data.map(c => `<p><strong>${escapeHtml(c.author || "")}</strong> · ${c.created_at ? new Date(c.created_at).toLocaleDateString("de-AT") : ""}<br>${escapeHtml(c.body)}
       ${role === "Admin" || c.user_id === me.id ? `<br><button class="btn btn-sm" type="button" data-del="${escapeHtml(c.id)}">Löschen</button>` : ""}</p>`).join("");
     list.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
@@ -928,5 +931,55 @@ renderSidePanel = function () {
     else { field.value = ""; show(); }
   });
   show();
+};
+render();
+
+// ---------- Mehrere Partner und Halbgeschwister ----------
+const partnersOf = p => state.persons.filter(x => x.id !== p.id && (x.id === p.spouseId || x.spouseId === p.id ||
+  state.persons.some(k => (k.fatherId === p.id && k.motherId === x.id) || (k.motherId === p.id && k.fatherId === x.id))));
+const isHalf = (a, b) => a.fatherId && a.motherId && b.fatherId && b.motherId &&
+  (a.fatherId === b.fatherId) !== (a.motherId === b.motherId);
+const relationBase = relation;
+relation = function (q, p) {
+  if (q !== p && isHalf(q, p)) return q.gender === "m" ? "Halbbruder" : q.gender === "f" ? "Halbschwester" : "Halbgeschwister";
+  return relationBase(q, p) || (partnersOf(p).includes(q) ? "Partner/in" : "");
+};
+const sideBeforeHalf = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeHalf();
+  const p = state.persons.find(x => x.id === selectedId);
+  if (activeTab !== "details" || !p) return;
+  const card = [...document.querySelectorAll("#tabContent .card-box")].find(c => c.querySelector("h3"));
+  const go = (x, extra = "") => `<button class="btn" type="button" data-go="${escapeHtml(x.id)}">${escapeHtml(displayName(x))}${extra}</button>`;
+  const partners = partnersOf(p);
+  if (partners.length > 1) card?.insertAdjacentHTML("beforeend", `<p><strong>Alle Partner:</strong> ${partners.map(x => go(x)).join(" ")}</p>`);
+  const half = siblingsOf(p).filter(x => isHalf(x, p));
+  if (half.length) card?.insertAdjacentHTML("beforeend", `<p><strong>Davon Halbgeschwister:</strong> ${half.map(x => go(x)).join(" ")}</p>`);
+  const bar = document.querySelector("#tabContent .relatives");
+  if (partners.length > 1) partners.forEach(x => {
+    bar?.insertAdjacentHTML("beforeend", `<button class="btn" type="button">+ Kind mit ${escapeHtml(x.name)}</button>`);
+    bar?.lastElementChild.addEventListener("click", () => {
+      const female = p.gender === "f" || state.persons.some(k => k.motherId === p.id);
+      addRelative(p, female ? "childOfMother" : "childOfFather");
+      document.getElementById("personForm")[female ? "fatherId" : "motherId"].value = x.id;
+    });
+  });
+};
+// ---------- Sterbejahr nur nach eigenem Knopfdruck ----------
+const deathInput = document.querySelector('#personForm [name="deathYear"]');
+const deathLabel = deathInput.closest("label");
+deathLabel.insertAdjacentHTML("beforebegin", '<button id="btnDeath" class="btn" type="button"></button>');
+const deathButton = document.getElementById("btnDeath");
+function showDeath(on) {
+  deathLabel.hidden = !on;
+  deathButton.textContent = on ? "Todesjahr entfernen" : "+ Todesjahr eintragen";
+  if (!on) deathInput.value = "";
+}
+deathButton.addEventListener("click", () => showDeath(deathLabel.hidden));
+deathInput.addEventListener("input", () => { if (deathInput.value) document.querySelector('#personForm [name="living"]').checked = false; });
+const openBeforeDeath = openPersonDialog;
+openPersonDialog = function (p = null) {
+  openBeforeDeath(p);
+  showDeath(Boolean(p?.deathYear));
 };
 render();
