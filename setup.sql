@@ -57,3 +57,13 @@ $$ begin
   on conflict (user_id) do nothing;
   return new;
 end $$;
+
+-- Ab v019: "Das bin ich"
+alter table public.members add column if not exists person_id text, add column if not exists claim_id text;
+create or replace function public.claim_person(pid text) returns void language sql security definer set search_path = public as
+$$ update members set claim_id = pid where user_id = auth.uid() and approved $$;
+create or replace function public.my_person() returns text language sql security definer set search_path = public as
+$$ select person_id from members where user_id = auth.uid() and approved $$;
+drop policy if exists p_update_self on public.persons;
+create policy p_update_self on public.persons for update to authenticated
+  using (id = my_person()) with check (id = my_person() and status = 'approved');

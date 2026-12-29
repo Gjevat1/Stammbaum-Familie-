@@ -347,7 +347,7 @@ document.getElementById("personForm").addEventListener("submit", (e) => {
     if (old?.photo) entry.photo = old.photo;
   }
   savePersons([entry], status).then(() => {
-    if (status === "pending") alert("Gesendet. Der Eintrag erscheint im Baum, sobald der Administrator ihn freigibt.");
+    if (status === "pending" && entry.id !== myRow?.person_id) alert("Gesendet. Der Eintrag erscheint im Baum, sobald der Administrator ihn freigibt.");
   });
 });
 
@@ -378,7 +378,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v018.json";
+  a.download = "ortschronik-stammbaum-v019.json";
   a.click();
 });
 
@@ -405,7 +405,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v018.ged";
+  a.download = "ortschronik-v019.ged";
   a.click();
 });
 
@@ -433,6 +433,7 @@ async function reload() {
   }
   state.persons = rows.filter(r => r.status === "approved").map(r => ({ ...r.data, createdBy: r.created_by }));
   state.pendingQueue = rows.filter(r => r.status === "pending").map(r => ({ ...r.data, createdBy: r.created_by }));
+  myRow = check(await db.from("members").select("*").eq("user_id", me.id).maybeSingle());
   if (role === "Admin") members = check(await db.from("members").select("*").order("name"));
   if (!state.persons.some(p => p.id === selectedId)) selectedId = state.persons[0]?.id || null;
   render();
@@ -443,8 +444,8 @@ function savePersons(list, status) {
     const rows = list.map(p => ({ id: p.id, data: p, status, created_by: p.createdBy || me.id }));
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
-      const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v018 fehlt).");
+      const done = check(await db.from("persons").update({ data: list[0], status: list[0].id === myRow?.person_id ? "approved" : status }).eq("id", list[0].id).select());
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v019 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -835,3 +836,47 @@ render = function () {
   });
 };
 render();
+
+// ---------- "Das bin ich": Konto mit Person verbinden ----------
+var myRow = null, suggested = false;
+const words = s => (s || "").toLowerCase().replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean);
+const claim = id => run(async () => {
+  check(await db.rpc("claim_person", { pid: id }));
+  if (role === "Admin") check(await db.from("members").update({ person_id: id, claim_id: null }).eq("user_id", me.id));
+});
+const sideBeforeClaim = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeClaim();
+  const box = document.getElementById("tabContent");
+  if (activeTab === "members" && role === "Admin") {
+    members.filter(m => m.claim_id).forEach(m => {
+      const p = state.persons.find(x => x.id === m.claim_id);
+      if (!p) return;
+      box.insertAdjacentHTML("afterbegin", `<div class="card-box"><strong>${escapeHtml(m.name)}</strong> (${escapeHtml(m.email)}) sagt: „Ich bin ${escapeHtml(p.name)}“<br><button class="btn btn-primary" type="button">Bestätigen</button> <button class="btn" type="button">Ablehnen</button></div>`);
+      const [yes, no] = box.firstElementChild.querySelectorAll("button");
+      const set = values => run(async () => check(await db.from("members").update(values).eq("user_id", m.user_id)));
+      yes.addEventListener("click", () => set({ person_id: m.claim_id, claim_id: null }));
+      no.addEventListener("click", () => set({ claim_id: null }));
+    });
+  }
+  const p = state.persons.find(x => x.id === selectedId);
+  if (activeTab !== "details" || !myRow || !p) return;
+  const linked = state.persons.some(x => x.id === myRow.person_id);
+  if (linked && myRow.person_id !== p.id) return;
+  const html = linked ? `<strong>Das bist du.</strong><br><button class="btn btn-primary" type="button">Mein Profil bearbeiten</button>`
+    : myRow.claim_id === p.id ? `<strong>Wartet auf Bestätigung durch den Administrator.</strong>`
+    : `Bist du ${escapeHtml(p.name)}?<br><button class="btn btn-primary" type="button">Das bin ich</button>`;
+  box.insertAdjacentHTML("afterbegin", `<div class="card-box">${html}</div>`);
+  box.firstElementChild.querySelector("button")?.addEventListener("click", () => linked ? openPersonDialog(p) : claim(p.id));
+};
+// Nach der Anmeldung die eigene Karte suchen und anzeigen
+const reloadBase = reload;
+reload = async function () {
+  await reloadBase();
+  if (suggested || !myRow) return;
+  suggested = true;
+  const mine = words(myRow.name);
+  const hit = state.persons.find(x => x.id === myRow.person_id) ||
+    state.persons.find(x => mine.length > 1 && mine.every(w => words(x.name).includes(w)));
+  if (hit) { selectedId = hit.id; activeTab = "details"; render(); }
+};
