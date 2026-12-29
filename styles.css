@@ -155,3 +155,11 @@ h1 { margin: 0; font-size: 18px; }
 .login .dialog { margin: auto; background: var(--panel); }
 .edges-svg { overflow: visible; }
 .relatives { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+/* Handy: Baum niedriger, damit die Reiter darunter erreichbar sind */
+@media (max-width: 900px) {
+  .layout { min-height: 0; }
+  .viewport { height: 42vh; }
+  .canvas-panel { border-bottom: 3px solid var(--accent); }
+  .tab { padding: 14px 4px; }
+  .tab-content { max-height: none; }
+}
