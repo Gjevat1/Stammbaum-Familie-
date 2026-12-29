@@ -378,7 +378,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v016.json";
+  a.download = "ortschronik-stammbaum-v017.json";
   a.click();
 });
 
@@ -405,7 +405,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v016.ged";
+  a.download = "ortschronik-v017.ged";
   a.click();
 });
 
@@ -444,7 +444,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v016 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v017 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -785,4 +785,53 @@ renderSidePanel = function () {
   });
 };
 document.querySelectorAll(".langSelect").forEach(s => s.addEventListener("change", () => setTimeout(render)));
+render();
+
+// ---------- Beschriftung direkt an den Linien ----------
+const renderBeforeLines = render;
+render = function () {
+  renderBeforeLines();
+  const svg = document.querySelector(".edges-svg");
+  const list = filteredPersons();
+  const cards = document.querySelectorAll(".person-card");
+  const at = new Map(list.map((p, i) => [p.id, cards[i]]).filter(([, c]) => c));
+  const add = (tag, attrs, text) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    if (text) el.textContent = typeof tr === "function" ? tr(text) : text;
+    svg.appendChild(el);
+  };
+  const label = (x, y, text) => add("text", { x, y, "text-anchor": "middle", "font-size": 14, "font-weight": 700,
+    fill: "#2f5d46", stroke: "#f3f2ec", "stroke-width": 5, "paint-order": "stroke" }, text);
+  const gender = p => p.gender || (state.persons.some(x => x.fatherId === p.id) ? "m" : state.persons.some(x => x.motherId === p.id) ? "f" : "");
+  const done = new Set();
+  list.forEach(p => {
+    const c = at.get(p.id);
+    if (!c) return;
+    const x = c.offsetLeft + c.offsetWidth / 2, y = c.offsetTop;
+    // Kind
+    if (at.has(p.fatherId) || at.has(p.motherId))
+      label(x, y - 8, { m: "Sohn", f: "Tochter" }[gender(p)] || "Kind");
+    // Partner
+    const partner = at.get(p.spouseId);
+    const pair = [p.id, p.spouseId].sort().join("|");
+    if (partner && !done.has(pair)) {
+      done.add(pair);
+      label((x + partner.offsetLeft + partner.offsetWidth / 2) / 2, y + 30, "Partner");
+    }
+    // Geschwister
+    if (done.has(p.id)) return;
+    const group = [p, ...siblingsOf(p)].filter(s => at.has(s.id));
+    group.forEach(s => done.add(s.id));
+    if (group.length < 2) return;
+    const word = group.every(s => gender(s) === "m") ? "Brüder" : group.every(s => gender(s) === "f") ? "Schwestern" : "Geschwister";
+    if (group.some(s => at.has(s.fatherId) || at.has(s.motherId))) return;
+    const xs = group.map(s => at.get(s.id).offsetLeft + at.get(s.id).offsetWidth / 2);
+    const top = Math.min(...group.map(s => at.get(s.id).offsetTop)) - 24;
+    const line = (x1, y1, x2, y2) => add("line", { x1, y1, x2, y2, stroke: "#c0392b", "stroke-width": 3 });
+    line(Math.min(...xs), top, Math.max(...xs), top);
+    group.forEach((s, i) => line(xs[i], top, xs[i], at.get(s.id).offsetTop));
+    label((Math.min(...xs) + Math.max(...xs)) / 2, top - 8, word);
+  });
+};
 render();

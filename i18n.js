@@ -92,6 +92,9 @@ Neffe|Nipi|Nephew|Yeğen|Nećak
 Nichte|Mbesa|Niece|Yeğen|Nećakinja
 Cousin|Kushëriri|Cousin|Kuzen|Bratić
 Cousine|Kushërira|Cousin|Kuzen|Sestrična
+Brüder|Vëllezër|Brothers|Erkek kardeşler|Braća
+Schwestern|Motra|Sisters|Kız kardeşler|Sestre
+Partner|Partner|Partner|Eş|Partner
 `.trim().split("\n").map(r => r.split("|"));
 
 let lang = "de";
