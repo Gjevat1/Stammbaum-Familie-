@@ -365,7 +365,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v013.json";
+  a.download = "ortschronik-stammbaum-v014.json";
   a.click();
 });
 
@@ -392,7 +392,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v013.ged";
+  a.download = "ortschronik-v014.ged";
   a.click();
 });
 
@@ -431,7 +431,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v013 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v014 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -634,3 +634,64 @@ renderSidePanel = function () {
   document.getElementById("tabContent").insertAdjacentHTML("afterbegin",
     `<div class="card-box" style="border-color:#9a5b13"><strong>Bitte prüfen (Bearbeiten):</strong><br>${linkProblems.map(escapeHtml).join("<br>")}</div>`);
 };
+
+// ---------- Doppelte Personen zusammenführen ----------
+const dupName = p => p.name.toLowerCase().replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+const sameYear = (a, b) => !a.birthYear || !b.birthYear || a.birthYear === b.birthYear;
+function duplicateGroups(persons) {
+  const groups = [];
+  persons.forEach(p => {
+    const g = groups.find(g => dupName(g[0]) === dupName(p) && g.every(x => sameYear(x, p)));
+    g ? g.push(p) : groups.push([p]);
+  });
+  return groups.filter(g => g.length > 1);
+}
+// Vollständigsten Eintrag behalten, leere Felder ergänzen, Verbindungen umhängen.
+function mergePlan(persons) {
+  const list = persons.map(p => ({ ...p }));
+  const score = p => Object.values(p).filter(Boolean).length + (p.photo ? 3 : 0) -
+    (p.deathYear && p.deathYear < p.birthYear ? 10 : 0);
+  const replace = new Map();
+  duplicateGroups(list).forEach(g => {
+    const [keep, ...rest] = [...g].sort((a, b) => score(b) - score(a));
+    rest.forEach(x => {
+      replace.set(x.id, keep.id);
+      Object.keys(x).forEach(k => { if (!keep[k] && x[k] && k !== "deathYear") keep[k] = x[k]; });
+    });
+  });
+  const keepers = list.filter(p => !replace.has(p.id));
+  keepers.forEach(p => ["fatherId", "motherId", "spouseId"].forEach(k => {
+    if (replace.has(p[k])) p[k] = replace.get(p[k]);
+    if (p[k] === p.id) p[k] = null;
+  }));
+  return { keepers, remove: [...replace.keys()] };
+}
+async function mergeDuplicates() {
+  const groups = duplicateGroups(state.persons);
+  if (!confirm("Zusammenführen?\n\n" + groups.map(g => `${g[0].name}: ${g.length} → 1`).join("\n"))) return;
+  const { keepers, remove } = mergePlan(state.persons);
+  await run(async () => {
+    check(await db.from("persons").upsert(keepers.map(p => ({ id: p.id, data: p, status: "approved", created_by: p.createdBy || me.id }))));
+    for (const id of remove) check(await db.from("persons").delete().eq("id", id));
+  });
+}
+const sideBeforeMerge = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeMerge();
+  if (activeTab !== "details" || role !== "Admin") return;
+  const groups = duplicateGroups(state.persons);
+  if (!groups.length) return;
+  const box = document.getElementById("tabContent");
+  box.insertAdjacentHTML("afterbegin", `<div class="card-box"><strong>Doppelt eingetragen:</strong><br>${
+    groups.map(g => `${escapeHtml(g[0].name)} (${g.length}×)`).join("<br>")}<br><button id="btnMerge" class="btn btn-primary" type="button">Doppelte zusammenführen</button></div>`);
+  document.getElementById("btnMerge").addEventListener("click", mergeDuplicates);
+};
+// Vor neuen Doppelten warnen
+document.getElementById("personForm").addEventListener("submit", e => {
+  const f = e.target;
+  if (editingId) return;
+  const fresh = { name: f.name.value, birthYear: Number(f.birthYear.value || f.birthDate.value.slice(0, 4)) || null };
+  const found = state.persons.find(p => dupName(p) === dupName(fresh) && sameYear(p, fresh));
+  if (found && !confirm(`${found.name} gibt es schon. Trotzdem neu anlegen?`)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+render();
