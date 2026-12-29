@@ -68,6 +68,8 @@ Die beiden Passwörter sind nicht gleich.|Fjalëkalimet nuk përputhen.|The pass
 Bitte warten …|Ju lutem prisni …|Please wait …|Lütfen bekleyin …|Pričekajte …
 Angemeldet. Der Administrator muss dich noch freischalten, lade dann die Seite neu.|Administratori duhet t'ju aprovojë, pastaj rifreskoni faqen.|The administrator still has to approve you, then reload.|Yöneticinin onayı gerekiyor, sonra sayfayı yenileyin.|Administrator vas još mora odobriti, zatim osvježite stranicu.
 Kinder:|Fëmijët:|Children:|Çocuklar:|Djeca:
+Geschwister:|Vëllezër/motra:|Siblings:|Kardeşler:|Braća i sestre:
++ Bruder/Schwester|+ Vëlla/Motër|+ Sibling|+ Kardeş|+ Brat/Sestra
 `.trim().split("\n").map(r => r.split("|"));
 
 let lang = "de";

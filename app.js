@@ -191,6 +191,7 @@ function renderSidePanel() {
         ${p.fatherId ? "" : `<button class="btn" type="button" data-add="father">+ Vater</button>`}
         ${p.motherId ? "" : `<button class="btn" type="button" data-add="mother">+ Mutter</button>`}
         ${p.spouseId ? "" : `<button class="btn" type="button" data-add="partner">+ Partner/in</button>`}
+        <button class="btn" type="button" data-add="sibling">+ Bruder/Schwester</button>
         <button class="btn" type="button" data-add="childOfFather">+ Kind (als Vater)</button>
         <button class="btn" type="button" data-add="childOfMother">+ Kind (als Mutter)</button>
       </div>
@@ -257,10 +258,15 @@ function photoTag(p, size) {
 }
 
 function addRelative(p, type) {
+  if (type === "sibling" && !p.fatherId && !p.motherId) {
+    alert(`Geschwister werden über die Eltern verbunden. Trage zuerst den Vater von ${p.name} ein. Ist sein Name unbekannt, schreib: Vater von ${p.name}.`);
+    type = "father";
+  }
   openPersonDialog(null);
   const f = document.getElementById("personForm");
   f.clan.value = p.clan || "";
-  if (type === "childOfFather") { f.fatherId.value = p.id; f.motherId.value = p.spouseId || ""; }
+  if (type === "sibling") { f.fatherId.value = p.fatherId || ""; f.motherId.value = p.motherId || ""; }
+  else if (type === "childOfFather") { f.fatherId.value = p.id; f.motherId.value = p.spouseId || ""; }
   else if (type === "childOfMother") { f.motherId.value = p.id; f.fatherId.value = p.spouseId || ""; }
   else if (type === "partner") f.spouseId.value = p.id;
   if (type === "father" || type === "mother" || type === "partner")
@@ -365,7 +371,7 @@ document.getElementById("btnExportJson").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-stammbaum-v014.json";
+  a.download = "ortschronik-stammbaum-v015.json";
   a.click();
 });
 
@@ -392,7 +398,7 @@ document.getElementById("btnExportGedcom").addEventListener("click", () => {
   const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "ortschronik-v014.ged";
+  a.download = "ortschronik-v015.ged";
   a.click();
 });
 
@@ -431,7 +437,7 @@ function savePersons(list, status) {
     if (role === "Admin") check(await db.from("persons").upsert(rows));
     else if (list[0].createdBy) {
       const done = check(await db.from("persons").update({ data: list[0], status }).eq("id", list[0].id).select());
-      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v014 fehlt).");
+      if (!done.length) throw new Error("Ändern ist noch nicht erlaubt (SQL für v015 fehlt).");
     } else check(await db.from("persons").insert(rows));
     if (role === "Admin") for (const p of list) await applyLink(p);
   });
@@ -602,7 +608,7 @@ renderSidePanel = function () {
   if (!p) return;
   const kids = state.persons.filter(x => x.fatherId === p.id || x.motherId === p.id);
   const place = [p.country, p.city, p.village].filter(Boolean).join(" / ");
-  box.querySelector(".card-box").insertAdjacentHTML("beforeend",
+  [...box.querySelectorAll(".card-box")].find(c => c.querySelector("h3")).insertAdjacentHTML("beforeend",
     `${place ? `<p>${escapeHtml(place)}</p>` : ""}<p><strong>Kinder:</strong> ${kids.map(k => person(k)).join("") || "—"}</p>`);
 };
 document.getElementById("tabContent").addEventListener("click", e => {
@@ -694,4 +700,17 @@ document.getElementById("personForm").addEventListener("submit", e => {
   const found = state.persons.find(p => dupName(p) === dupName(fresh) && sameYear(p, fresh));
   if (found && !confirm(`${found.name} gibt es schon. Trotzdem neu anlegen?`)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
+render();
+
+const sideBeforeSiblings = renderSidePanel;
+renderSidePanel = function () {
+  sideBeforeSiblings();
+  const p = state.persons.find(x => x.id === selectedId);
+  if (activeTab !== "details" || !p) return;
+  const siblings = state.persons.filter(x => x.id !== p.id &&
+    ((p.fatherId && x.fatherId === p.fatherId) || (p.motherId && x.motherId === p.motherId)));
+  const card = [...document.querySelectorAll("#tabContent .card-box")].find(c => c.querySelector("h3"));
+  card?.insertAdjacentHTML("beforeend", `<p><strong>Geschwister:</strong> ${siblings.map(s =>
+    `<button class="btn" type="button" data-go="${escapeHtml(s.id)}">${escapeHtml(displayName(s))}</button>`).join(" ") || "—"}</p>`);
+};
 render();
